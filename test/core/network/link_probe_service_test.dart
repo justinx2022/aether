@@ -44,6 +44,63 @@ void main() {
   LinkProbeService serviceWith(_FakeAdapter adapter) =>
       LinkProbeService(Dio()..httpClientAdapter = adapter);
 
+  group('answer cache', () {
+    ResponseBody video() => ResponseBody.fromString(
+      '',
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['video/mp4'],
+      },
+    );
+
+    test('a link that was reachable is not probed twice', () async {
+      final adapter = _FakeAdapter((_) => video());
+      final service = serviceWith(adapter);
+
+      await service.probe('https://cdn.test/a.mp4');
+      await service.probe('https://cdn.test/a.mp4');
+
+      expect(adapter.requests, hasLength(1));
+    });
+
+    test('a probe that got no answer is retried, not remembered', () async {
+      var failing = true;
+      final adapter = _FakeAdapter((options) {
+        if (failing) {
+          throw DioException(
+            requestOptions: options,
+            type: DioExceptionType.connectionTimeout,
+          );
+        }
+        return video();
+      });
+      final service = serviceWith(adapter);
+
+      final first = await service.probe('https://cdn.test/a.mp4');
+      expect(first.reachable, isFalse);
+
+      failing = false;
+      final second = await service.probe('https://cdn.test/a.mp4');
+      expect(second.reachable, isTrue, reason: 'the network recovered');
+    });
+
+    test('the cache is bounded', () async {
+      final adapter = _FakeAdapter((_) => video());
+      final service = serviceWith(adapter);
+
+      for (var i = 0; i < 300; i++) {
+        await service.probe('https://cdn.test/$i.mp4');
+      }
+      final before = adapter.requests.length;
+
+      // The oldest entry was evicted, so it is fetched again; the newest is not.
+      await service.probe('https://cdn.test/299.mp4');
+      expect(adapter.requests.length, before);
+      await service.probe('https://cdn.test/0.mp4');
+      expect(adapter.requests.length, before + 1);
+    });
+  });
+
   test('a link that answers with a web page is not a video', () async {
     final adapter = _FakeAdapter(
       (_) => _html(

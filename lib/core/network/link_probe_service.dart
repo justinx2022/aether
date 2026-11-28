@@ -72,6 +72,19 @@ class LinkProbeService {
   final Map<String, Future<LinkProbeResult>> _inFlight = {};
 
   static const Duration _timeout = Duration(seconds: 8);
+
+  /// Ceiling on remembered answers. Signed CDN URLs are unique per resolve, so
+  /// an unbounded map grows for as long as the app stays open.
+  static const int _maxCachedProbes = 256;
+
+  void _remember(String url, LinkProbeResult result) {
+    _cache.remove(url); // re-insert so the newest entry is last
+    _cache[url] = result;
+    while (_cache.length > _maxCachedProbes) {
+      _cache.remove(_cache.keys.first);
+    }
+  }
+
   static final RegExp _resolutionRe = RegExp(r'RESOLUTION=(\d+)x(\d+)');
   static final RegExp _bandwidthRe = RegExp(r'BANDWIDTH=(\d+)');
 
@@ -89,7 +102,10 @@ class LinkProbeService {
     _inFlight[url] = future;
     try {
       final result = await future;
-      _cache[url] = result;
+      // A probe that got no answer at all (timeout, reset, DNS failure) says
+      // nothing about the link itself, and remembering it would keep a source
+      // marked dead for the rest of the session after the network recovered.
+      if (result.statusCode != null) _remember(url, result);
       return result;
     } finally {
       _inFlight.remove(url)?.ignore();

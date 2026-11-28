@@ -92,6 +92,97 @@ void main() {
     return o;
   }
 
+  group('access control', () {
+    Future<_FakeOrigin> okOrigin() => origin((request) {
+      final body = utf8.encode('ok');
+      request.response
+        ..statusCode = 200
+        ..headers.contentType = ContentType('video', 'mp2t')
+        ..headers.contentLength = body.length
+        ..add(body);
+      request.response.close();
+    });
+
+    test('a /proxy request without the session token is refused', () async {
+      final cdn = await okOrigin();
+      proxy = LocalProxyService();
+      await proxy.startServer();
+
+      final target = Uri.encodeComponent('http://127.0.0.1:${cdn.port}/a.ts');
+      final result = await _get(
+        'http://127.0.0.1:${proxy.port}/proxy?url=$target',
+      );
+
+      expect(result.status, HttpStatus.forbidden);
+      expect(cdn.requestedPaths, isEmpty, reason: 'nothing may reach upstream');
+    });
+
+    test('a /proxy request with a wrong token is refused', () async {
+      final cdn = await okOrigin();
+      proxy = LocalProxyService();
+      await proxy.startServer();
+
+      final target = Uri.encodeComponent('http://127.0.0.1:${cdn.port}/a.ts');
+      final result = await _get(
+        'http://127.0.0.1:${proxy.port}/proxy?url=$target&t=deadbeef',
+      );
+
+      expect(result.status, HttpStatus.forbidden);
+      expect(cdn.requestedPaths, isEmpty);
+    });
+
+    test('a URL the proxy built itself is served', () async {
+      final cdn = await okOrigin();
+      proxy = LocalProxyService();
+      await proxy.startServer();
+
+      final result = await _get(
+        proxy.getProxyUrl('http://127.0.0.1:${cdn.port}/a.ts'),
+      );
+
+      expect(result.status, 200);
+      expect(result.body, 'ok');
+    });
+
+    test('a foreign Host header is refused even with a valid token', () async {
+      final cdn = await okOrigin();
+      proxy = LocalProxyService();
+      await proxy.startServer();
+
+      final url = Uri.parse(
+        proxy.getProxyUrl('http://127.0.0.1:${cdn.port}/a.ts'),
+      );
+      final client = HttpClient();
+      try {
+        final request = await client.getUrl(url);
+        request.headers
+          ..host = 'attacker.example'
+          ..port = url.port;
+        final response = await request.close();
+        await response.drain<void>();
+        expect(response.statusCode, HttpStatus.forbidden);
+      } finally {
+        client.close(force: true);
+      }
+      expect(cdn.requestedPaths, isEmpty);
+    });
+
+    test('each proxy instance has its own token', () async {
+      final a = LocalProxyService();
+      final b = LocalProxyService();
+      proxy = a; // the group's tearDown shuts this one down
+      addTearDown(b.shutdown);
+      await a.startServer();
+      await b.startServer();
+
+      String token(LocalProxyService p) =>
+          Uri.parse(p.getProxyUrl('http://example.com/x')).queryParameters['t']!;
+
+      expect(token(a), isNot(token(b)));
+      expect(token(a), hasLength(32));
+    });
+  });
+
   group('connection pooling', () {
     // Dart pools keep-alive connections per HttpClient instance, so a client
     // built per request makes every HLS segment pay a fresh TCP - and on

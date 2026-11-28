@@ -64,6 +64,36 @@ class LocalProxyService {
   final HttpClient Function() _httpClientFactory;
   final InternetAddress _bindAddress;
 
+  /// Per-instance secret that every `/proxy` and `/cenc` request must carry as
+  /// `t=`. The URLs the app hands its player are built here, so they carry it;
+  /// anything else that can reach the loopback port - another app on the
+  /// device, a script on the machine - does not, and so cannot use the proxy
+  /// as an open relay to arbitrary hosts or to the user's LAN.
+  late final String _accessToken = _randomToken();
+
+  static String _randomToken() {
+    final bytes = Uint8List(16);
+    for (var i = 0; i < bytes.length; i++) {
+      bytes[i] = _random.nextInt(256);
+    }
+    return _hex(bytes);
+  }
+
+  /// Whether [request] carries this proxy's access token.
+  bool _hasValidToken(HttpRequest request) =>
+      request.uri.queryParameters['t'] == _accessToken;
+
+  /// Whether the `Host` header names this proxy by a loopback name and its own
+  /// port. A DNS-rebinding page reaches the socket under its own hostname, so
+  /// the header is the one thing it cannot make look local.
+  bool _hasLoopbackHostHeader(HttpRequest request) {
+    final host = request.headers.host?.toLowerCase();
+    if (host == null) return false;
+    final isLoopbackName =
+        host == '127.0.0.1' || host == 'localhost' || host == '::1';
+    return isLoopbackName && request.headers.port == _serverPort;
+  }
+
   HttpServer? _server;
   int _serverPort = 0;
   String? _lastProxiedOrigin;
@@ -293,7 +323,8 @@ class LocalProxyService {
   }) {
     if (_server == null) startServer();
     final encoded = Uri.encodeComponent(targetUrl);
-    String url = "http://127.0.0.1:$_serverPort/proxy?url=$encoded";
+    String url =
+        "http://127.0.0.1:$_serverPort/proxy?url=$encoded&t=$_accessToken";
 
     if (headers != null && headers.isNotEmpty) {
       final headerJson = jsonEncode(headers);
@@ -335,6 +366,7 @@ class LocalProxyService {
       'k': _hex(key),
       'kid': _hex(keyId),
       'mpd': '1',
+      't': _accessToken,
     };
     if (headers != null && headers.isNotEmpty) {
       params['h'] = base64Url.encode(utf8.encode(jsonEncode(headers)));
@@ -417,6 +449,7 @@ class LocalProxyService {
                     path: '/cenc',
                     queryParameters: <String, String>{
                       'url': upstreamUrl,
+                      't': _accessToken,
                       'k': keyHex,
                       if (q['kid'] != null) 'kid': q['kid']!,
                       if (q['h'] != null) 'h': q['h']!,
@@ -534,7 +567,22 @@ class LocalProxyService {
         return;
       }
 
+      // A rebinding page arrives with its own hostname in `Host`.
+      if (!_hasLoopbackHostHeader(request)) {
+        request.response.statusCode = HttpStatus.forbidden;
+        unawaited(request.response.close());
+        return;
+      }
+
       final path = request.uri.path;
+
+      // The two endpoints that fetch an arbitrary caller-named URL need the
+      // secret; see [_accessToken].
+      if ((path == '/proxy' || path == '/cenc') && !_hasValidToken(request)) {
+        request.response.statusCode = HttpStatus.forbidden;
+        unawaited(request.response.close());
+        return;
+      }
 
       // PROXY HANDLER
       if (path == '/proxy') {

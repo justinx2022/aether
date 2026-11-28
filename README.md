@@ -5,7 +5,7 @@
 **Next-Generation Universal Media Experience. Limitless. Unmetered. Celestial.**
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Windows%20%7C%20Linux%20%7C%20macOS-6366F1?style=for-the-badge)](#)
-[![Flutter](https://img.shields.io/badge/Built%20With-Flutter%203.29-02569B?style=for-the-badge&logo=flutter)](#)
+[![Flutter](https://img.shields.io/badge/Built%20With-Flutter%203.47-02569B?style=for-the-badge&logo=flutter)](#)
 [![License](https://img.shields.io/badge/License-GPLv3-10B981?style=for-the-badge)](#)
 [![Stream Engine](https://img.shields.io/badge/Player-MediaKit%20%2F%20Direct3D%2011-EC4899?style=for-the-badge)](#)
 
@@ -34,7 +34,7 @@ Prebuilt releases for **Android (phones + Android TV)** and **Windows** are on t
 
 ### Prerequisites
 
-- [Flutter SDK](https://flutter.dev/docs/get-started/install) 3.29+
+- [Flutter SDK](https://flutter.dev/docs/get-started/install) 3.47+ (CI pins 3.47.5; `pubspec.yaml` requires Dart ^3.13)
 - Android SDK 34+ / NDK 27.0.12077973 (for Android targets)
 - Visual Studio 2022 C++ Tools (for Windows desktop builds)
 
@@ -75,6 +75,12 @@ lib/
 │   ├── player/             # MediaKit libmpv direct GPU player and subtitle pipeline
 │   └── extensions/         # Justin's Catalogue pre-seed and extension runtime
 ```
+
+---
+
+## 🔎 Engineering audit
+
+See [docs/ENGINEERING_AUDIT.md](docs/ENGINEERING_AUDIT.md) for the current implemented-vs-documented assessment and open items.
 
 ---
 
