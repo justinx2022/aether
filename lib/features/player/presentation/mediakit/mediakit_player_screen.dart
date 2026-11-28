@@ -1260,6 +1260,19 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       if (_disposed || !mounted) return;
       final state = _player.state;
       if (state.playing) return;
+      // A source the engine could not open at all - a CDN answering 403 to
+      // the engine's bare request because it wants the browser-only Origin
+      // header mpv never sends - gets one turn through the local proxy,
+      // which carries the source's own headers upstream, before another
+      // provider is tried.
+      final streams = _resolved?.streams ?? _candidates;
+      final isTorrent = _attemptIndex >= 0 &&
+          _attemptIndex < streams.length &&
+          isTorrentSource(streams[_attemptIndex]);
+      if (!isTorrent && !_attemptTriedProxy) {
+        unawaited(_retryProxyAfterEngineError(_openToken));
+        return;
+      }
       _recordProviderHealth(
         success: false,
         reason: _lastEngineError.isEmpty
@@ -1268,6 +1281,36 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       );
       _failoverNext();
     });
+  }
+
+  /// Retries a source the engine refused through the local proxy before
+  /// failing over.
+  ///
+  /// The proxy forwards the source's own headers (Origin, Referer, UA) on
+  /// every request and hands mpv a plain localhost URL that needs none, so a
+  /// header-gated CDN that answered 403 to the direct open plays here.
+  Future<void> _retryProxyAfterEngineError(int token) async {
+    final streams = _resolved?.streams ?? _candidates;
+    if (_attemptIndex < 0 || _attemptIndex >= streams.length) return;
+    final stream = streams[_attemptIndex];
+    final url = AppUtils.normalizeUrl(stream.url);
+    final headers = playbackHeaders(stream);
+    final resumeAt = _hasPlayedOnce && _position > Duration.zero
+        ? _position
+        : _attemptStartAt;
+    final at = resumeAt > Duration.zero ? resumeAt : null;
+
+    _trace?.warn('engine-error', 'direct attempt=$_attemptIndex; retrying proxy');
+    if (await _tryProxyFallback(url, headers, at, token)) return;
+    if (_disposed || !mounted || token != _openToken) return;
+
+    _recordProviderHealth(
+      success: false,
+      reason: _lastEngineError.isEmpty
+          ? 'playback error'
+          : 'playback error: $_lastEngineError',
+    );
+    _failoverNext();
   }
 
   /// Arms the backstop for a source that opens but never draws.
