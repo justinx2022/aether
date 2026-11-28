@@ -17,7 +17,7 @@ import 'package:media_kit/media_kit.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
-import 'core/theme/theme_presets.dart' show AppPalette;
+import 'core/theme/theme_presets.dart' show AppBackdrop, AppPalette;
 import 'core/theme/world_provider.dart';
 import 'core/storage/storage_service.dart';
 import 'core/network/doh_service.dart';
@@ -492,6 +492,18 @@ class _MyAppState extends ConsumerState<MyApp> with WindowListener {
         final ultraFluidMotion = ref.watch(
           generalSettingsProvider.select((s) => s.ultraFluidMotion),
         );
+        final glass = ref.watch(
+          generalSettingsProvider.select((s) => s.glassTheme),
+        );
+        final glassBlur = ref.watch(
+          generalSettingsProvider.select((s) => s.glassBlur),
+        );
+        // The celestial switch gates the scene; which scene it is stays the
+        // theme picker's choice, so turning it back on restores that choice.
+        final celestial = ref.watch(
+          generalSettingsProvider.select((s) => s.celestialBackdrop),
+        );
+        final backdrop = celestial ? customization.backdrop : AppBackdrop.none;
 
         final materialApp = MaterialApp.router(
           scrollBehavior: AetherScrollBehavior(ultraFluid: ultraFluidMotion),
@@ -505,15 +517,19 @@ class _MyAppState extends ConsumerState<MyApp> with WindowListener {
             lightScheme,
             palette: customization.palette,
             surface: customization.surface,
-            backdrop: customization.backdrop,
+            backdrop: backdrop,
             world: world,
+            glass: glass,
+            glassBlur: glassBlur,
           ),
           darkTheme: AppTheme.createDarkTheme(
             darkScheme,
             palette: customization.palette,
             surface: customization.surface,
-            backdrop: customization.backdrop,
+            backdrop: backdrop,
             world: world,
+            glass: glass,
+            glassBlur: glassBlur,
           ),
           routerConfig: appRouter,
           locale: locale,

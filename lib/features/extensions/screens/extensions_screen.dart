@@ -18,6 +18,7 @@ import '../../../core/storage/extension_repository.dart'
 import '../../../shared/focus/app_focus.dart';
 
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class ExtensionsScreen extends ConsumerStatefulWidget {
   final bool isEmbedded;
@@ -991,7 +992,7 @@ class _PluginTileState extends ConsumerState<_PluginTile> {
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               decoration: BoxDecoration(
                 color: Colors.red,
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(AppRadius.floor),
               ),
               child: Text(
                 l10n.debug,
@@ -1221,7 +1222,7 @@ class _PluginTileState extends ConsumerState<_PluginTile> {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(4),
+                  borderRadius: BorderRadius.circular(AppRadius.floor),
                 ),
                 child: Text(
                   lang.toUpperCase(),

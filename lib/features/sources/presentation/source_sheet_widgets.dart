@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../../core/network/link_probe_service.dart';
 import '../../../shared/focus/app_focus.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// The sheets' accent is [ColorScheme.primary]: it is what the rest of the
 /// app is drawn with, and it follows dynamic colour. It used to be the
@@ -701,7 +702,7 @@ class _DpadSourceButtonState extends State<DpadSourceButton> {
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
                 color: glass.ink.withValues(alpha: 0.04),
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(AppRadius.floor),
                 border: Border.all(
                   color: glass.ink.withValues(alpha: 0.06),
                   width: 0.8,
@@ -792,7 +793,7 @@ class _DpadSourceButtonState extends State<DpadSourceButton> {
                     setState(() => _isHovered = hovered);
                   }
                 },
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(AppRadius.floor),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
                   padding: const EdgeInsets.symmetric(
@@ -801,7 +802,7 @@ class _DpadSourceButtonState extends State<DpadSourceButton> {
                   ),
                   decoration: BoxDecoration(
                     color: bgColor,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(AppRadius.floor),
                     border: Border.all(color: borderColor, width: 1.0),
                   ),
                   child: Row(

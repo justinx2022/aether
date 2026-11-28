@@ -5,6 +5,8 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../../shared/focus/app_focus.dart';
 import 'app_world.dart';
+import 'design_tokens.dart';
+import 'glass.dart' show AppGlassTokens, GlassLevel;
 import 'theme_presets.dart';
 
 class AppTheme {
@@ -122,8 +124,12 @@ class AppTheme {
     AppSurfaceStyle surface = AppSurfaceStyle.automatic,
     AppBackdrop backdrop = AppBackdrop.none,
     AppWorld world = AppWorld.sky,
+    bool glass = false,
+    bool glassBlur = false,
   }) {
     return _build(
+      glass: glass,
+      glassBlur: glassBlur,
       brightness: Brightness.dark,
       dynamicScheme: dynamicScheme,
       palette: palette,
@@ -139,8 +145,12 @@ class AppTheme {
     AppSurfaceStyle surface = AppSurfaceStyle.automatic,
     AppBackdrop backdrop = AppBackdrop.none,
     AppWorld world = AppWorld.sky,
+    bool glass = false,
+    bool glassBlur = false,
   }) {
     return _build(
+      glass: glass,
+      glassBlur: glassBlur,
       brightness: Brightness.light,
       dynamicScheme: dynamicScheme,
       palette: palette,
@@ -149,6 +159,15 @@ class AppTheme {
       world: world,
     );
   }
+
+  /// The hairline a glass surface wears: a faint light edge in the dark,
+  /// a faint dark one in the light.
+  static BorderSide _glassEdge(bool isDark) => BorderSide(
+    color: (isDark ? Colors.white : Colors.black).withValues(
+      alpha: isDark ? 0.14 : 0.09,
+    ),
+    width: 0.75,
+  );
 
   /// The scheme every role is read from.
   ///
@@ -216,6 +235,8 @@ class AppTheme {
     required AppSurfaceStyle surfaceStyle,
     required AppBackdrop backdrop,
     required AppWorld world,
+    required bool glass,
+    required bool glassBlur,
   }) {
     _registerFontLicence();
     final bool isDark = brightness == Brightness.dark;
@@ -352,10 +373,19 @@ class AppTheme {
           base: surfaces.scaffold,
         ),
         AppWorldTokens(world: world, colors: worldColors),
+        AppGlassTokens(enabled: glass, blur: glass && glassBlur),
       ],
 
       dialogTheme: DialogThemeData(
-        backgroundColor: surfaces.dialog,
+        // Glass: a mostly-opaque tint. Dialogs are read over whatever is
+        // behind them, so they take the highest fill and no blur.
+        backgroundColor: glass
+            ? surfaces.dialog.withValues(alpha: GlassLevel.high.fillAlpha)
+            : surfaces.dialog,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.sheet,
+          side: glass ? _glassEdge(isDark) : BorderSide.none,
+        ),
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
@@ -365,12 +395,30 @@ class AppTheme {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: surfaces.sheet,
+        backgroundColor: glass
+            ? surfaces.sheet.withValues(alpha: GlassLevel.high.fillAlpha)
+            : surfaces.sheet,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: surfaces.sheet,
+        modalBackgroundColor: glass
+            ? surfaces.sheet.withValues(alpha: GlassLevel.high.fillAlpha)
+            : surfaces.sheet,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(AppRadius.xl),
+          ),
+          side: glass ? _glassEdge(isDark) : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
       ),
       cardTheme: CardThemeData(
-        color: surfaces.card,
+        color: glass
+            ? surfaces.card.withValues(alpha: GlassLevel.low.fillAlpha + 0.1)
+            : surfaces.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.panel,
+          side: glass ? _glassEdge(isDark) : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
         surfaceTintColor: Colors.transparent,
         elevation: isDark ? 0 : 1,
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -407,7 +455,10 @@ class AppTheme {
 
       // Keep SnackBars consistent with the application instead of Material's
       // default inverse (light) surface.
-      snackBarTheme: snackBarThemeFor(colorScheme),
+      snackBarTheme: snackBarThemeFor(colorScheme).copyWith(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+      ),
 
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -441,10 +492,62 @@ class AppTheme {
         labelStyle: TextStyle(color: colorScheme.onSurface),
         secondaryLabelStyle: TextStyle(color: colorScheme.primary),
         checkmarkColor: colorScheme.primary,
+        shape: const StadiumBorder(),
+        side: BorderSide.none,
+      ),
+
+      // The remaining Material surfaces default to 4 dp corners (menus,
+      // tooltips, snack bars, popups). Every one of them is rounded here, so
+      // no screen has to remember to.
+      popupMenuTheme: PopupMenuThemeData(
+        color: glass
+            ? surfaces.dialog.withValues(alpha: GlassLevel.high.fillAlpha)
+            : surfaces.dialog,
+        surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide.none,
+          borderRadius: AppRadius.panel,
+          side: glass ? _glassEdge(isDark) : BorderSide.none,
         ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          shape: WidgetStatePropertyAll<OutlinedBorder>(
+            RoundedRectangleBorder(borderRadius: AppRadius.panel),
+          ),
+        ),
+      ),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          shape: WidgetStatePropertyAll<OutlinedBorder>(
+            RoundedRectangleBorder(borderRadius: AppRadius.panel),
+          ),
+        ),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: surfaces.containerHighest.withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        textStyle: TextStyle(color: colorScheme.onSurface, fontSize: 12),
+      ),
+      listTileTheme: ListTileThemeData(
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+      ),
+      expansionTileTheme: ExpansionTileThemeData(
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+        collapsedShape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+      ),
+      segmentedButtonTheme: const SegmentedButtonThemeData(
+        style: ButtonStyle(
+          shape: WidgetStatePropertyAll<OutlinedBorder>(StadiumBorder()),
+        ),
+      ),
+      scrollbarTheme: const ScrollbarThemeData(
+        radius: Radius.circular(AppRadius.pill),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        // Linear bars get round caps; circular ones already have them.
+        borderRadius: BorderRadius.all(Radius.circular(AppRadius.pill)),
       ),
 
       switchTheme: SwitchThemeData(
@@ -470,6 +573,7 @@ class AppTheme {
       ),
 
       floatingActionButtonTheme: FloatingActionButtonThemeData(
+        shape: const StadiumBorder(),
         backgroundColor: colorScheme.primary,
         foregroundColor: colorScheme.onPrimary,
       ),

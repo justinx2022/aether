@@ -25,6 +25,7 @@ import 'widgets/movie_seasons_list.dart';
 import '../../../../shared/widgets/thumbnail_error_placeholder.dart';
 import '../../../../shared/widgets/shimmer_placeholder.dart';
 import '../../../../shared/widgets/cinema_badge.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class TmdbMovieDetailsScreen extends ConsumerStatefulWidget {
   final int movieId;
@@ -601,7 +602,7 @@ class _TmdbMovieDetailsScreenState
                                 color: theme.colorScheme.onSurface.withValues(
                                   alpha: 0.1,
                                 ),
-                                borderRadius: BorderRadius.circular(3),
+                                borderRadius: BorderRadius.circular(AppRadius.floor),
                               ),
                               child: LinearProgressIndicator(
                                 value: progress,
@@ -864,7 +865,7 @@ class _TmdbMovieDetailsScreenState
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       decoration: BoxDecoration(
         color: const Color(0xFF01B4E4), // TMDB Blue
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
       ),
       child: const Text(
         "TMDB",

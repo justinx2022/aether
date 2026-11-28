@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../focus/app_focus.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class ExpandableText extends StatefulWidget {
   final String text;
@@ -114,7 +115,7 @@ class _ExpandableTextState extends State<ExpandableText> {
                         context,
                         focused: _toggleFocused,
                       ),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(AppRadius.floor),
                       border:
                           AppFocus.border(context, focused: _toggleFocused) ??
                           Border.all(

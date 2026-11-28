@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// Maps any content-certification string onto Aether's five maturity tiers.
 ///
@@ -118,7 +119,7 @@ class _MaturityBadgeOverlayState extends State<MaturityBadgeOverlay> {
                 ),
                 decoration: BoxDecoration(
                   border: Border.all(color: Colors.white, width: 1.5),
-                  borderRadius: BorderRadius.circular(3),
+                  borderRadius: BorderRadius.circular(AppRadius.floor),
                   color: Colors.black.withValues(alpha: 0.35),
                 ),
                 child: Text(

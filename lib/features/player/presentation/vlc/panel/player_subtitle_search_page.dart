@@ -15,6 +15,7 @@ import '../../subtitle_search_provider.dart';
 import '../../widgets/hotstar_player_style.dart';
 import 'player_panel_metrics.dart';
 import 'player_panel_row.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// Online subtitle search for what is playing, as the side panel's second
 /// step: the Subtitles tab's "Search online" opens it in the panel's place -
@@ -798,7 +799,7 @@ class _LoadingResults extends StatelessWidget {
       height: height,
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
       ),
     );
     return Shimmer.fromColors(

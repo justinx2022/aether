@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_world.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// A refined micro glass pill for metadata badges (4K, HDR, Rating, Duration, Year).
 /// Follows Apple-level restrained cinema typography and luminous rim lighting.
@@ -35,7 +36,7 @@ class CinemaBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
         border: Border.all(color: border, width: 0.75),
       ),
       child: Row(

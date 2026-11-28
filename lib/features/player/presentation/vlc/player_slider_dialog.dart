@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../shared/widgets/custom_widgets.dart';
 import '../widgets/hotstar_player_style.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// The preset row, so a test can tell a chip's label from the read-out above
 /// it — `100%` is both, and only the ancestor says which.
@@ -424,7 +425,7 @@ class _PresetChipState extends State<_PresetChip> {
               color: widget.selected
                   ? HotstarPlayerStyle.accent.withValues(alpha: 0.22)
                   : Colors.white.withValues(alpha: highlight ? 0.12 : 0.06),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(AppRadius.floor),
               border: Border.all(
                 // The accent says "this is the speed you are on"; the ring
                 // says "this is the chip the remote is on". Two statements,

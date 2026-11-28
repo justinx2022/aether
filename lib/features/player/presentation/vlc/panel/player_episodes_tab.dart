@@ -27,6 +27,7 @@ import '../../../../../l10n/generated/app_localizations.dart';
 import '../../widgets/hotstar_player_style.dart';
 import 'player_panel_data.dart';
 import 'player_panel_row.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class PlayerEpisodesTab extends StatelessWidget {
   const PlayerEpisodesTab({
@@ -183,7 +184,7 @@ class _EpisodeThumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final poster = posterUrl;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(AppRadius.floor),
       child: SizedBox(
         width: 96,
         height: 54,

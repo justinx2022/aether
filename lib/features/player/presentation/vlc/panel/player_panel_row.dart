@@ -21,6 +21,7 @@ import '../../../../../l10n/generated/app_localizations.dart';
 import '../../widgets/hotstar_player_style.dart';
 import 'player_panel_metrics.dart';
 import '../../../../../shared/focus/app_focus.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// Surface behind the whole panel: obsidian glass, 75 % opaque, so the video
 /// reads through it.
@@ -323,7 +324,7 @@ class PanelBadge extends StatelessWidget {
                 color.withValues(alpha: 0.18),
                 _kPanelSurfaceOpaque,
               ),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
         border: Border.all(color: color ?? metrics.divider, width: 0.8),
       ),
       child: Text(

@@ -26,6 +26,7 @@ import '../../../../shared/focus/app_focus.dart';
 import 'package:aether/core/providers/device_info_provider.dart';
 import 'package:aether/core/utils/responsive_breakpoints.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class DetailsSeasonListWrapper extends ConsumerWidget {
   const DetailsSeasonListWrapper({super.key, required this.itemUrl});
@@ -901,7 +902,7 @@ class DetailsProviderChip extends ConsumerWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
         border: Border.all(
           color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
           width: 0.5,
@@ -931,7 +932,7 @@ class DetailsProviderChip extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
                 color: Colors.redAccent.withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(AppRadius.floor),
               ),
               child: const Text(
                 'DEBUG',

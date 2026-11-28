@@ -4,6 +4,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../features/player/presentation/player_platform_service.dart'
     show immersiveRouteActive;
+import 'package:aether/core/theme/design_tokens.dart';
 
 class CustomTitleBar extends StatefulWidget {
   const CustomTitleBar({super.key});
@@ -298,7 +299,7 @@ class _PinButtonState extends State<_PinButton> {
       color: Colors.transparent,
       child: InkWell(
         onTap: widget.onPressed,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
         hoverColor: hoverColor,
         splashColor: hoverColor.withValues(alpha: 0.2),
         child: SizedBox(
@@ -341,7 +342,7 @@ class _TitleBarButtonState extends State<_TitleBarButton> {
       color: Colors.transparent,
       child: InkWell(
         onTap: widget.onPressed,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
         hoverColor: hoverColor,
         splashColor: hoverColor.withValues(alpha: 0.2),
         child: SizedBox(width: 32, height: 32, child: widget.child),
@@ -372,7 +373,7 @@ class _CloseButtonState extends State<_CloseButton> {
         onExit: (_) => setState(() => _isHovered = false),
         child: InkWell(
           onTap: widget.onPressed,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(AppRadius.floor),
           hoverColor: Colors.red.withValues(alpha: 0.8),
           splashColor: Colors.red,
           child: SizedBox(

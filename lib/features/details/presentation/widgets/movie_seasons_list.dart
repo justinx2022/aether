@@ -19,6 +19,7 @@ import '../../../../shared/widgets/loading_indicator.dart';
 import 'package:aether/core/services/notification_service.dart';
 
 import '../../../../shared/focus/app_focus.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class MovieSeasonsList extends ConsumerStatefulWidget {
   final int movieId;
@@ -87,7 +88,7 @@ class _MovieSeasonsListState extends ConsumerState<MovieSeasonsList> {
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       decoration: BoxDecoration(
         color: const Color(0xFF0d253f),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
       ),
       child: Text(
         AppLocalizations.of(context)!.tmdb,

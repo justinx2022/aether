@@ -4,6 +4,7 @@ import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../core/models/torrent_status.dart';
 import '../../../../core/widgets/marquee_widget.dart';
 import '../widgets/hotstar_player_style.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// Compact, responsive torrent download-stats card. Self-contained: it sizes
 /// its own typography/spacing down on small screens and never assumes a fixed
@@ -93,7 +94,7 @@ class TorrentInfoWidget extends StatelessWidget {
             ),
             SizedBox(height: compact ? 10 : 12),
             ClipRRect(
-              borderRadius: BorderRadius.circular(3),
+              borderRadius: BorderRadius.circular(AppRadius.floor),
               child: LinearProgressIndicator(
                 value: s.progress.clamp(0.0, 1.0),
                 minHeight: 4,

@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 
 import '../../core/theme/app_world.dart';
+import '../../core/theme/glass.dart';
 import '../focus/app_focus.dart';
+import 'glass_surface.dart';
 
 class CustomBottomNavBar extends StatelessWidget {
   final int currentIndex;
@@ -54,7 +56,6 @@ class CustomBottomNavBar extends StatelessWidget {
       ),
     ];
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final world = AppWorldTokens.colorsOf(context);
     final count = destinations.length;
 
@@ -98,39 +99,20 @@ class CustomBottomNavBar extends StatelessWidget {
         final fullWidth = constraints.maxWidth.clamp(0.0, 440.0);
         return Align(
           alignment: Alignment.bottomCenter,
-          child: Container(
+          // A pill of glass. Soft blur is allowed here - it is the one small,
+          // static surface over scrolling content - and refused unless the
+          // viewer enabled it; with glass off this is a solid pill.
+          child: SizedBox(
             width: fullWidth,
             height: height,
-            decoration: BoxDecoration(
+            child: GlassSurface(
+              padding: EdgeInsets.zero,
               borderRadius: BorderRadius.circular(height / 2),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: isDark ? 0.16 : 0.25),
-                width: 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  blurRadius: 32,
-                  spreadRadius: 2,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(height / 2),
-              // A solid surface, not a frosted one: depth lives in the
-              // hairline and the shadow below, never in a blur of the
-              // content scrolling behind the pill.
-              child: Container(
-                height: height,
-                color: isDark ? world.elevated : Colors.white,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    highlight,
-                    Row(children: tabs),
-                  ],
-                ),
+              level: GlassLevel.high,
+              blur: true,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [highlight, Row(children: tabs)],
               ),
             ),
           ),

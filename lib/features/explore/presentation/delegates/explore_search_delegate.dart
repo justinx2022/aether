@@ -19,6 +19,7 @@ import '../../../../shared/widgets/loading_indicator.dart';
 import '../../../../core/utils/responsive_breakpoints.dart';
 import '../../../../core/domain/entity/multimedia_item.dart';
 import '../../../../shared/widgets/cards_wrapper.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class ExploreSearchDelegate extends SearchDelegate<void> {
   final FocusNode _firstSuggestionFocusNode = FocusNode();
@@ -322,7 +323,7 @@ class _SearchSuggestionsListState
                 color: theme.colorScheme.secondaryContainer.withValues(
                   alpha: 0.7,
                 ),
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(AppRadius.floor),
               ),
               child: Text(
                 mediaType.toUpperCase(),

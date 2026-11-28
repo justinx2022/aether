@@ -14,6 +14,7 @@ import 'package:aether/core/utils/responsive_breakpoints.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'details_layout_widgets.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class MetadataBar extends ConsumerWidget {
   final MultimediaItem item;
@@ -126,7 +127,7 @@ class MetadataBar extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
           color: themeColor.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(AppRadius.floor),
           border: Border.all(
             color: themeColor.withValues(alpha: 0.3),
             width: 0.5,
@@ -151,7 +152,7 @@ class MetadataBar extends ConsumerWidget {
         border: Border.all(
           color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
         ),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
       ),
       child: Text(
         text,
@@ -497,7 +498,7 @@ class TrailersSection extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: Colors.black87,
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(AppRadius.floor),
                           ),
                           child: const Text(
                             "Trailer",

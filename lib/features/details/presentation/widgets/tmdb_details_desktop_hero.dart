@@ -208,7 +208,7 @@ class TmdbDetailsDesktopHero extends ConsumerWidget {
                                   clipBehavior: Clip.antiAlias,
                                   decoration: BoxDecoration(
                                     color: textColor.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(3),
+                                    borderRadius: BorderRadius.circular(AppRadius.floor),
                                   ),
                                   child: LinearProgressIndicator(
                                     value: progress,
@@ -356,7 +356,7 @@ class TmdbDetailsDesktopHero extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       decoration: BoxDecoration(
         color: const Color(0xFF01B4E4), // TMDB Blue
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
       ),
       child: const Text(
         "TMDB",

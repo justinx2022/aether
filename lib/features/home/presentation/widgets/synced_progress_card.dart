@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aether/features/tracking/data/sync_manager.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:aether/core/services/notification_service.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class SyncedProgressCard extends ConsumerWidget {
   final SyncProgressItem item;
@@ -145,7 +146,7 @@ class SyncedProgressCard extends ConsumerWidget {
                                 color: Theme.of(context)
                                     .colorScheme
                                     .primaryContainer,
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(AppRadius.floor),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -180,7 +181,7 @@ class SyncedProgressCard extends ConsumerWidget {
                                 color: Theme.of(context)
                                     .colorScheme
                                     .surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(AppRadius.floor),
                               ),
                               child: Text(
                                 item.type.name.toUpperCase(),
@@ -216,7 +217,7 @@ class SyncedProgressCard extends ConsumerWidget {
                             ),
                           ),
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(AppRadius.floor),
                           child: LinearProgressIndicator(
                             value: (item.progressPercentage / 100.0).clamp(
                               0.0,

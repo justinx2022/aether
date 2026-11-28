@@ -696,7 +696,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           icon: Icons.title_rounded,
           title: l10n.titlePosition,
           subtitle: getTitlePositionLabel(generalSettings.titlePosition, l10n),
-          isLast: !supportsFullScreen,
           onTap: () => showTitlePositionDialog(
             context,
             ref,
@@ -708,7 +707,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             icon: Icons.tv_rounded,
             title: l10n.fullScreenMode,
             subtitle: l10n.fullScreenModeSubtitle,
-            isLast: true,
             trailing: Switch(
               value: fullScreenModeEnabled,
               onChanged: (val) =>
@@ -718,6 +716,70 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 .read(fullScreenModeProvider.notifier)
                 .setEnabled(!fullScreenModeEnabled),
           ),
+        SettingsTile(
+          icon: Icons.blur_on_rounded,
+          title: 'Glass theme',
+          subtitle: generalSettings.glassTheme
+              ? 'Rounded translucent surfaces everywhere, player included'
+              : 'Solid rounded surfaces',
+          trailing: Switch(
+            value: generalSettings.glassTheme,
+            onChanged: (val) =>
+                ref.read(generalSettingsProvider.notifier).setGlassTheme(val),
+          ),
+          onTap: () => ref
+              .read(generalSettingsProvider.notifier)
+              .setGlassTheme(!generalSettings.glassTheme),
+        ),
+        SettingsTile(
+          icon: Icons.lens_blur_rounded,
+          title: 'Soft glass blur',
+          subtitle: !generalSettings.glassTheme
+              ? 'Needs Glass theme'
+              : generalSettings.glassBlur
+              ? 'A light blur behind the nav bar and search. Never over video'
+              : 'Off - recommended on slower devices',
+          trailing: Switch(
+            value: generalSettings.glassTheme && generalSettings.glassBlur,
+            onChanged: generalSettings.glassTheme
+                ? (val) => ref
+                      .read(generalSettingsProvider.notifier)
+                      .setGlassBlur(val)
+                : null,
+          ),
+          onTap: generalSettings.glassTheme
+              ? () => ref
+                    .read(generalSettingsProvider.notifier)
+                    .setGlassBlur(!generalSettings.glassBlur)
+              : null,
+        ),
+        SettingsTile(
+          icon: Icons.nightlight_round,
+          title: 'Celestial backdrop',
+          subtitle: generalSettings.celestialBackdrop
+              ? 'Nebula, Black Hole, Deep Starfield or Obsidian Void behind the app'
+              : 'Plain background',
+          trailing: Switch(
+            value: generalSettings.celestialBackdrop,
+            onChanged: (val) => ref
+                .read(generalSettingsProvider.notifier)
+                .setCelestialBackdrop(val),
+          ),
+          onTap: () => ref
+              .read(generalSettingsProvider.notifier)
+              .setCelestialBackdrop(!generalSettings.celestialBackdrop),
+        ),
+        SettingsTile(
+          icon: Icons.palette_outlined,
+          title: 'Backdrop scene',
+          subtitle: generalSettings.celestialBackdrop
+              ? 'Choose which celestial scene is shown'
+              : 'Turn on Celestial backdrop to use a scene',
+          isLast: true,
+          onTap: generalSettings.celestialBackdrop
+              ? () => showThemeDialog(context, ref, themeMode)
+              : null,
+        ),
       ],
     );
   }

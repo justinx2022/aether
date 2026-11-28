@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Added a rounded glass theme with three independent Settings switches: Glass theme, Soft glass blur (off by default, never over video) and Celestial backdrop
+- Dialogs, sheets, menus, chips, tooltips and snack bars are now rounded by the theme; the smallest corner radius anywhere is one shared token (`AppRadius.floor`)
+- Bottom nav, Home header and Settings cards now use the shared `GlassSurface`
+
 ## v2.2.1
 - Fixed genre-filtered Explore returning one result (movie/TV genre-id translation)
 - Fixed endless Explore pagination; shelves stop when a page adds nothing new

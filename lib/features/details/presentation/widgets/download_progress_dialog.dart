@@ -5,6 +5,7 @@ import 'package:background_downloader/background_downloader.dart';
 import '../../../../core/services/download_service.dart';
 
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class DownloadProgressDialog extends ConsumerWidget {
   final String title;
@@ -64,7 +65,7 @@ class DownloadProgressDialog extends ConsumerWidget {
                   Expanded(
                     child: LinearProgressIndicator(
                       value: data.progress,
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(AppRadius.floor),
                       minHeight: 8,
                     ),
                   ),

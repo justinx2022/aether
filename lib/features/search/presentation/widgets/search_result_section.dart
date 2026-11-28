@@ -12,6 +12,7 @@ import 'package:aether/shared/widgets/multimedia_card.dart';
 
 import 'stamp_in_label.dart';
 import 'bouncy_entry_animation.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 class SearchResultSection extends ConsumerStatefulWidget {
   final String providerName;
@@ -172,7 +173,7 @@ class _SearchResultSectionState extends ConsumerState<SearchResultSection> {
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         decoration: BoxDecoration(
           color: Colors.red,
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(AppRadius.floor),
         ),
         child: const Text(
           'DEBUG',

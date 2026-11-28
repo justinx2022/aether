@@ -35,6 +35,13 @@ abstract final class AppRadius {
   static const double xl = 32;
   static const double pill = 999;
 
+  /// The smallest corner radius anything visible may have: badges, chips,
+  /// thumbnails, menu rows. Nothing in the app is square-cornered; a widget
+  /// shorter than twice this simply becomes a pill, because a radius larger
+  /// than half the height is clamped. Hairline progress bars and rules are
+  /// the one exception and keep their own tiny radius.
+  static const double floor = 12;
+
   static BorderRadius get card => BorderRadius.circular(md);
   static BorderRadius get panel => BorderRadius.circular(lg);
   static BorderRadius get sheet => BorderRadius.circular(xl);

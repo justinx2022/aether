@@ -20,6 +20,7 @@ import '../../../../shared/widgets/loading_indicator.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 
 import 'source_section_card.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 part 'provider_search_section.g.dart';
 
@@ -342,7 +343,7 @@ class _ProviderSearchSectionState extends ConsumerState<ProviderSearchSection> {
                                                   .colorScheme
                                                   .primaryContainer,
                                               borderRadius:
-                                                  BorderRadius.circular(4),
+                                                  BorderRadius.circular(AppRadius.floor),
                                             ),
                                             child: Text(
                                               providerName,

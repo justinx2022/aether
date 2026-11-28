@@ -10,6 +10,7 @@ import '../widgets/hotstar_player_style.dart';
 import '../widgets/player_activation.dart';
 import '../widgets/player_control_components.dart';
 import '../../../../shared/focus/app_focus.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// The "up next" card shown in the closing seconds of an episode.
 ///
@@ -631,7 +632,7 @@ class _NextEpisodeCountdownState extends State<NextEpisodeCountdown>
     return DecoratedBox(
       decoration: BoxDecoration(
         color: HotstarPlayerStyle.divider,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 8, vertical: 4),

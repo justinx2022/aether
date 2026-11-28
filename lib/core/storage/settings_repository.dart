@@ -204,6 +204,30 @@ class SettingsRepository {
     return _storageService.isAmbientGlassAura();
   }
 
+  Future<void> setGlassTheme(bool enabled) async {
+    await _storageService.setGlassTheme(enabled);
+  }
+
+  bool isGlassTheme() {
+    return _storageService.isGlassTheme();
+  }
+
+  Future<void> setGlassBlur(bool enabled) async {
+    await _storageService.setGlassBlur(enabled);
+  }
+
+  bool isGlassBlur() {
+    return _storageService.isGlassBlur();
+  }
+
+  Future<void> setCelestialBackdrop(bool enabled) async {
+    await _storageService.setCelestialBackdrop(enabled);
+  }
+
+  bool isCelestialBackdrop() {
+    return _storageService.isCelestialBackdrop();
+  }
+
   Future<void> setPredictivePrewarm(bool enabled) async {
     await _storageService.setPredictivePrewarm(enabled);
   }

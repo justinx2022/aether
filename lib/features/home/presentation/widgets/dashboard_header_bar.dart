@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aether/core/utils/layout_constants.dart';
 import 'package:aether/core/theme/app_world.dart';
+import 'package:aether/core/theme/design_tokens.dart';
+import 'package:aether/shared/widgets/glass_surface.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:aether/shared/widgets/cards_wrapper.dart';
 import 'package:aether/features/home/presentation/delegates/home_search_delegate.dart';
@@ -78,10 +80,10 @@ class DashboardHeaderBar extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              const Text(
+              Text(
                 'AETHER',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: colors.textPrimary,
                   fontWeight: FontWeight.w800,
                   fontSize: 15,
                   letterSpacing: 2.5,
@@ -95,25 +97,23 @@ class DashboardHeaderBar extends ConsumerWidget {
           CardsWrapper(
             scaleFactor: 1.01,
             onTap: () => onPrevious?.call(),
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: SizedBox(
               width: 32,
               height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.elevated.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.10),
-                  width: 0.75,
+              child: GlassSurface(
+                padding: EdgeInsets.zero,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                shadow: false,
+                child: Center(
+                  child: Icon(
+                    Icons.arrow_back_ios_new,
+                    size: 14,
+                    color: hasCarousel
+                        ? colors.textPrimary
+                        : colors.textSecondary.withValues(alpha: 0.3),
+                  ),
                 ),
-              ),
-              child: Icon(
-                Icons.arrow_back_ios_new,
-                size: 14,
-                color: hasCarousel
-                    ? colors.textPrimary
-                    : colors.textSecondary.withValues(alpha: 0.3),
               ),
             ),
           ),
@@ -121,25 +121,23 @@ class DashboardHeaderBar extends ConsumerWidget {
           CardsWrapper(
             scaleFactor: 1.01,
             onTap: () => onNext?.call(),
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            child: SizedBox(
               width: 32,
               height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.elevated.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.10),
-                  width: 0.75,
+              child: GlassSurface(
+                padding: EdgeInsets.zero,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                shadow: false,
+                child: Center(
+                  child: Icon(
+                    Icons.arrow_forward_ios,
+                    size: 14,
+                    color: hasCarousel
+                        ? colors.textPrimary
+                        : colors.textSecondary.withValues(alpha: 0.3),
+                  ),
                 ),
-              ),
-              child: Icon(
-                Icons.arrow_forward_ios,
-                size: 14,
-                color: hasCarousel
-                    ? colors.textPrimary
-                    : colors.textSecondary.withValues(alpha: 0.3),
               ),
             ),
           ),
@@ -162,38 +160,31 @@ class DashboardHeaderBar extends ConsumerWidget {
                 );
               },
               borderRadius: BorderRadius.circular(LayoutConstants.radiusPill),
-              child: Container(
-                height: 38,
+              child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 500),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: colors.elevated.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(
-                    LayoutConstants.radiusPill,
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    width: 0.75,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.search,
-                      size: 18,
-                      color: colors.textSecondary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${l10n.search}...',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: colors.textSecondary,
+                child: SizedBox(
+                  height: 38,
+                  child: GlassSurface(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    shadow: false,
+                    blur: true,
+                    child: Row(
+                      children: [
+                        Icon(Icons.search, size: 18, color: colors.textSecondary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${l10n.search}...',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.textSecondary,
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -206,22 +197,20 @@ class DashboardHeaderBar extends ConsumerWidget {
             scaleFactor: 1.01,
             onTap: () => ref.read(homeDataProvider.notifier).fetch(),
             borderRadius: BorderRadius.circular(50),
-            child: Container(
+            child: SizedBox(
               width: 36,
               height: 36,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colors.elevated.withValues(alpha: 0.5),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.10),
-                  width: 0.75,
+              child: GlassSurface(
+                padding: EdgeInsets.zero,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                shadow: false,
+                child: Center(
+                  child: Icon(
+                    Icons.refresh,
+                    color: colors.textSecondary,
+                    size: 18,
+                  ),
                 ),
-              ),
-              child: Icon(
-                Icons.refresh,
-                color: colors.textSecondary,
-                size: 18,
               ),
             ),
           ),

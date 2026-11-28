@@ -11,6 +11,7 @@ import '../../../settings/presentation/player_settings_provider.dart';
 import 'hotstar_player_style.dart';
 import '../../../skip/data/skip_service.dart';
 import '../../../../shared/focus/app_focus.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// The seek bar row, driven entirely by plain values.
 ///
@@ -235,7 +236,7 @@ class _LivePill extends StatelessWidget {
         // token is the one with the contrast behind it; this pill was the only
         // thing in the player still reaching past it for the Material swatch.
         color: HotstarPlayerStyle.liveRed.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppRadius.floor),
         border: Border.all(
           color: HotstarPlayerStyle.liveRed.withValues(alpha: 0.45),
           width: 1,
@@ -787,7 +788,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
                                   height: intervalHeights[i],
                                   width: double.infinity,
                                   decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(4.0),
+                                    borderRadius: BorderRadius.circular(AppRadius.floor),
                                     color: visualIntervals[i].isSkipSegment
                                         ? HotstarPlayerStyle.skipSegment
                                               .withValues(alpha: 0.35)
@@ -1006,7 +1007,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
           height: height,
           width: double.infinity,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(4.0),
+            borderRadius: BorderRadius.circular(AppRadius.floor),
             child: Container(color: Colors.white.withValues(alpha: 0.25)),
           ),
         ),
@@ -1035,7 +1036,7 @@ class _PlayerSeekBarState extends State<PlayerSeekBar> {
           height: height,
           width: double.infinity,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(4.0),
+            borderRadius: BorderRadius.circular(AppRadius.floor),
             child: Container(
               color: interval.isSkipSegment
                   ? HotstarPlayerStyle.skipSegment

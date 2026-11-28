@@ -25,6 +25,16 @@ class GeneralSettings {
   /// Ambient specular rim highlights and glass depth
   final bool ambientGlassAura;
 
+  /// Rounded translucent glass surfaces across the app, player included.
+  final bool glassTheme;
+
+  /// A light backdrop blur behind a few small chrome surfaces. Never applied
+  /// over video, whatever this says.
+  final bool glassBlur;
+
+  /// The celestial scene painted behind the shell.
+  final bool celestialBackdrop;
+
   /// Predictive poster and metadata pre-warming
   final bool predictivePrewarm;
 
@@ -43,6 +53,9 @@ class GeneralSettings {
     this.tmdbApiKey = '',
     this.ultraFluidMotion = true,
     this.ambientGlassAura = true,
+    this.glassTheme = true,
+    this.glassBlur = false,
+    this.celestialBackdrop = true,
     this.predictivePrewarm = true,
     this.smartFuzzySearch = true,
   });
@@ -59,6 +72,9 @@ class GeneralSettings {
     String? tmdbApiKey,
     bool? ultraFluidMotion,
     bool? ambientGlassAura,
+    bool? glassTheme,
+    bool? glassBlur,
+    bool? celestialBackdrop,
     bool? predictivePrewarm,
     bool? smartFuzzySearch,
   }) {
@@ -74,6 +90,9 @@ class GeneralSettings {
       tmdbApiKey: tmdbApiKey ?? this.tmdbApiKey,
       ultraFluidMotion: ultraFluidMotion ?? this.ultraFluidMotion,
       ambientGlassAura: ambientGlassAura ?? this.ambientGlassAura,
+      glassTheme: glassTheme ?? this.glassTheme,
+      glassBlur: glassBlur ?? this.glassBlur,
+      celestialBackdrop: celestialBackdrop ?? this.celestialBackdrop,
       predictivePrewarm: predictivePrewarm ?? this.predictivePrewarm,
       smartFuzzySearch: smartFuzzySearch ?? this.smartFuzzySearch,
     );
@@ -97,9 +116,30 @@ class GeneralSettingsNotifier extends _$GeneralSettingsNotifier {
       tmdbApiKey: repository.getTmdbApiKey(),
       ultraFluidMotion: repository.isUltraFluidMotion(),
       ambientGlassAura: repository.isAmbientGlassAura(),
+      glassTheme: repository.isGlassTheme(),
+      glassBlur: repository.isGlassBlur(),
+      celestialBackdrop: repository.isCelestialBackdrop(),
       predictivePrewarm: repository.isPredictivePrewarm(),
       smartFuzzySearch: repository.isSmartFuzzySearch(),
     );
+  }
+
+  Future<void> setGlassTheme(bool enabled) async {
+    final repository = ref.read(settingsRepositoryProvider);
+    await repository.setGlassTheme(enabled);
+    state = state.copyWith(glassTheme: enabled);
+  }
+
+  Future<void> setGlassBlur(bool enabled) async {
+    final repository = ref.read(settingsRepositoryProvider);
+    await repository.setGlassBlur(enabled);
+    state = state.copyWith(glassBlur: enabled);
+  }
+
+  Future<void> setCelestialBackdrop(bool enabled) async {
+    final repository = ref.read(settingsRepositoryProvider);
+    await repository.setCelestialBackdrop(enabled);
+    state = state.copyWith(celestialBackdrop: enabled);
   }
 
   Future<void> setUltraFluidMotion(bool enabled) async {

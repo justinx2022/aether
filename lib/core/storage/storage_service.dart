@@ -508,6 +508,46 @@ class StorageService {
     return (_settingsBox.get(kAmbientGlassAura, defaultValue: true) as bool?) ?? true;
   }
 
+  // --- Glass theme -------------------------------------------------------
+  // Three independent switches, so a slow device can keep the rounded
+  // translucent look and drop only the effect that costs frames.
+
+  static const String kGlassTheme = 'glass_theme';
+  static const String kGlassBlur = 'glass_blur';
+  static const String kCelestialBackdrop = 'celestial_backdrop';
+
+  Future<void> setGlassTheme(bool enabled) async {
+    await _settingsBox.put(kGlassTheme, enabled);
+  }
+
+  /// Translucent rounded glass surfaces. On by default.
+  bool isGlassTheme() {
+    return (_settingsBox.get(kGlassTheme, defaultValue: true) as bool?) ?? true;
+  }
+
+  Future<void> setGlassBlur(bool enabled) async {
+    await _settingsBox.put(kGlassBlur, enabled);
+  }
+
+  /// A light backdrop blur behind a few small chrome surfaces. Off by default:
+  /// it is the one glass effect that costs GPU time on every frame.
+  bool isGlassBlur() {
+    return (_settingsBox.get(kGlassBlur, defaultValue: false) as bool?) ??
+        false;
+  }
+
+  Future<void> setCelestialBackdrop(bool enabled) async {
+    await _settingsBox.put(kCelestialBackdrop, enabled);
+  }
+
+  /// The celestial scene behind the app (Nebula, Black Hole, Deep Starfield,
+  /// Obsidian Void). Which scene is still chosen in the theme picker.
+  bool isCelestialBackdrop() {
+    return (_settingsBox.get(kCelestialBackdrop, defaultValue: true)
+            as bool?) ??
+        true;
+  }
+
   Future<void> setPredictivePrewarm(bool enabled) async {
     await _settingsBox.put(kPredictivePrewarm, enabled);
   }

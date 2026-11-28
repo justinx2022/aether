@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/hotstar_player_style.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 
 /// The vertical brightness / volume indicator shown while dragging.
 ///
@@ -66,7 +67,7 @@ class PlayerRail extends StatelessWidget {
                   width: 6,
                   height: 132,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
+                    borderRadius: BorderRadius.circular(AppRadius.floor),
                     child: Align(
                       alignment: Alignment.bottomCenter,
                       child: FractionallySizedBox(

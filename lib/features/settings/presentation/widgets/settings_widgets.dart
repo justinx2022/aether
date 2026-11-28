@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_world.dart';
 import '../../../../core/theme/design_tokens.dart';
+import '../../../../core/theme/glass.dart';
+import '../../../../shared/widgets/glass_surface.dart';
 import '../../../../core/utils/layout_constants.dart';
 import '../../../../shared/focus/app_focus.dart';
 
@@ -54,35 +56,21 @@ class SettingsGroup extends StatelessWidget {
             ],
           ),
         ),
-        Container(
-          margin: const EdgeInsets.symmetric(
+        Padding(
+          padding: const EdgeInsets.symmetric(
             horizontal: LayoutConstants.spacingMd,
           ),
-          decoration: filled
-              ? BoxDecoration(
-                  // Translucent warm elevated surface with fine luminous edge
-                  color: world.elevated.withValues(
-                    alpha: world.isDark ? 0.70 : 0.85,
-                  ),
+          // On the Settings page the group is a glass card; inside a dialog
+          // the dialog is already the surface, so the rows sit bare.
+          child: filled
+              ? GlassSurface(
+                  padding: EdgeInsets.zero,
                   borderRadius: BorderRadius.circular(AppRadius.lg),
-                  border: Border.all(
-                    color: (world.isDark ? Colors.white : Colors.black)
-                        .withValues(alpha: world.isDark ? 0.08 : 0.06),
-                    width: 0.75,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: world.isDark ? 0.18 : 0.04,
-                      ),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  level: GlassLevel.low,
+                  shadow: false,
+                  child: Column(children: children),
                 )
-              : null,
-          clipBehavior: filled ? Clip.antiAlias : Clip.none,
-          child: Column(children: children),
+              : Column(children: children),
         ),
       ],
     );
@@ -206,7 +194,7 @@ class _SettingsTileState extends State<SettingsTile> {
                         ),
                         decoration: BoxDecoration(
                           color: primary.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(4),
+                          borderRadius: BorderRadius.circular(AppRadius.floor),
                         ),
                         child: Text(
                           "BETA",
