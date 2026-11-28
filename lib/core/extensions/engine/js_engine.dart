@@ -735,6 +735,22 @@ class JsEngineService {
         ),
       );
 
+      // The allow-list above judged the URL the plugin named, but redirects are
+      // followed: a public host can answer 302 to a loopback or LAN address.
+      // The request has been made by then, so what is withheld is the answer -
+      // the plugin never learns what is on the device's own network.
+      final finalUrl = response.realUri.toString();
+      if (finalUrl != url && !await _isAllowedPluginUrl(finalUrl)) {
+        talker.error('[JS HTTP] Redirect to non-public URL ($requestId)');
+        return {
+          'code': 0,
+          'statusCode': 0,
+          'status': 0,
+          'body': '',
+          'error': 'blocked: redirected to a non-public address',
+        };
+      }
+
       final responseHeaders = response.headers.map.map<String, dynamic>(
         (k, v) =>
             MapEntry(k, k.toLowerCase() == 'set-cookie' ? v : v.join(',')),

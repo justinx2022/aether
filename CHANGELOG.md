@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Security: local proxy requires a per-session token and a loopback `Host` header
+- Security: extension HTTP bridge re-checks the final URL after redirects
+- Fixed link probe remembering transient failures; probe cache is now bounded
+- Added docs/ENGINEERING_AUDIT.md
+
 ## v2.2.1
 - Fixed genre-filtered Explore returning one result (movie/TV genre-id translation)
 - Fixed endless Explore pagination; shelves stop when a page adds nothing new
