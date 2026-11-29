@@ -46,7 +46,13 @@ import '../../domain/stream_resolver.dart';
 import '../../domain/subtitle_search_target.dart';
 import '../player_platform_service.dart';
 import '../subtitle_search_provider.dart' show subtitleLanguageProvider;
+import '../../domain/volume_routing.dart';
+import '../gestures/player_gesture_controller.dart';
+import '../vlc/ended_card.dart';
 import '../vlc/next_episode_countdown.dart';
+import '../vlc/resume_hint.dart';
+import '../vlc/player_rail.dart';
+import '../vlc/transient_overlay.dart';
 import '../vlc/panel/player_panel_metrics.dart';
 import '../vlc/panel/player_panel_row.dart';
 import '../vlc/panel/player_panel_labels.dart';
@@ -104,6 +110,9 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   late final VideoController _videoController;
   late final Future<void> _mpvConfig;
 
+  /// Swipe brightness / volume, scrub and hold-for-2x. Engine-free.
+  late final PlayerGestureController _gestures;
+
   late MultimediaItem _item;
   late String _currentVideoUrl;
   Episode? _currentEpisode;
@@ -111,6 +120,16 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   bool _nextEpisodeDeclined = false;
   bool _hasPrewarmedNextEpisode = false;
   bool _viewerChoseAudio = false;
+
+  /// What the end of playback means once the episode list has been consulted,
+  /// or null while something is playing. Drives the [EndedCard].
+  EndedKind? _ended;
+
+  /// Where this viewing was resumed from, for the [ResumeHint]. Null when it
+  /// started from the beginning or the viewer picked the start themselves.
+  Duration? _resumeHintPosition;
+  bool _showResumeHint = false;
+  bool _resumeHintOffered = false;
   double _savedVolume = 100.0;
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
@@ -260,6 +279,13 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   PlayerFormFactor _form = PlayerFormFactor.unknown;
 
   bool get _isTv => _form == PlayerFormFactor.tv;
+
+  /// Swipe gestures are for touch screens, and are off while the screen is
+  /// locked.
+  bool get _useTouchGestures =>
+      !_isScreenLocked &&
+      !kIsWeb &&
+      (Platform.isAndroid || Platform.isIOS);
 
   PlaybackProgressRecorder? _recorder;
   PlaybackTracker? _tracker;
@@ -436,6 +462,22 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _gestures = PlayerGestureController(
+      readSettings: () => _settings ?? const PlayerSettings(),
+      readPosition: () => _position,
+      readDuration: () => _duration,
+      canSeek: () => _duration > Duration.zero,
+      seekTo: (target) => unawaited(_player.seek(target)),
+      readEngineVolume: () => _player.state.volume,
+      setEngineVolume: (v) => unawaited(_player.setVolume(v)),
+      readRate: () => _player.state.rate,
+      setRate: (r) => unawaited(_player.setRate(r)),
+      routing: () => VolumeRouting.of(_form),
+      isDesktop:
+          !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS),
+      isLive: () => isLiveSource(_item, _currentVideoUrl),
+      onActivity: _onUserActivity,
+    );
 
     if (!kIsWeb && Platform.isAndroid) {
       try {
@@ -799,6 +841,65 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     }
   }
 
+  /// Plays the current source again from the beginning, after the end card.
+  void _startOver() {
+    if (_disposed) return;
+    _nextEpisodeDeclined = false;
+    _nextEpisodeOffer = null;
+    _showResumeHint = false;
+    setState(() => _ended = null);
+    unawaited(_openCandidate(_attemptIndex));
+  }
+
+  /// What to call the episode a viewer declined to move on from: its own name,
+  /// else its numbers, else the series title.
+  String _declinedTitle(AppLocalizations l10n, Episode? episode) {
+    final name = episode?.name.trim() ?? '';
+    if (name.isNotEmpty) return name;
+    final season = episode?.season ?? 0;
+    final number = episode?.episode ?? 0;
+    if (season > 0 && number > 0) {
+      return l10n.playerSeasonEpisode(season, number);
+    }
+    if (number > 0) return l10n.playerEpisodeNumber(number);
+    return _item.title;
+  }
+
+  /// `Next S2 E5`, or a plain `Next` when the numbers are unknown.
+  String _nextEpisodeLabel(AppLocalizations l10n, Episode next) {
+    if (next.season > 0 && next.episode > 0) {
+      return l10n.playEpisode(l10n.next, next.season, next.episode);
+    }
+    if (next.episode > 0) return l10n.playEpisodeOnly(l10n.next, next.episode);
+    return l10n.next;
+  }
+
+  Widget _buildEndedCard(EndedKind kind) {
+    final l10n = AppLocalizations.of(context)!;
+    final episode = _effectiveCurrentEpisode;
+    final next = kind == EndedKind.declinedNext ? _nextEpisode : null;
+    // The card asserts the pair, so a declined kind with nothing to offer
+    // degrades to Start Over rather than asserting.
+    final effective = next == null ? EndedKind.finished : kind;
+    return EndedCard(
+      key: endedCardKey,
+      kind: effective,
+      isTv: _isTv,
+      title: effective == EndedKind.declinedNext
+          ? _declinedTitle(l10n, episode)
+          : _item.title,
+      nextLabel: next == null ? null : _nextEpisodeLabel(l10n, next),
+      onNextEpisode: next == null
+          ? null
+          : () {
+              setState(() => _ended = null);
+              unawaited(_advance());
+            },
+      onStartOver: _startOver,
+      onClose: _exitPlayer,
+    );
+  }
+
   Future<void> _startEpisode(Episode next, {bool isAdvance = false}) async {
     if (!isAdvance) {
       _recorder?.record(
@@ -811,6 +912,10 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _tracker = null;
 
     setState(() {
+      _ended = null;
+      _showResumeHint = false;
+      _resumeHintOffered = false;
+      _resumeHintPosition = null;
       _currentEpisode = next;
       _currentVideoUrl = next.url;
       _position = Duration.zero;
@@ -980,6 +1085,11 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
             _isBuffering = false;
             _isSwitching = false;
             _hasPlayedOnce = true;
+            _ended = null;
+            if (_resumeHintPosition != null && !_resumeHintOffered) {
+              _resumeHintOffered = true;
+              _showResumeHint = true;
+            }
 
             if (_attemptStartAt > Duration.zero &&
                 !_hasAppliedResumeSeek &&
@@ -1100,6 +1210,14 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
         _recordFinalProgress();
         if (_hasNextEpisode && !_nextEpisodeDeclined) {
           _advance();
+        } else if (_hasPlayedOnce) {
+          // Nothing follows, or the viewer turned the auto-advance down. Say
+          // so, rather than leaving a dead last frame.
+          setState(
+            () => _ended = _hasNextEpisode
+                ? EndedKind.declinedNext
+                : EndedKind.finished,
+          );
         }
       }),
     );
@@ -1580,6 +1698,13 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
 
       final startPosition =
           widget.resumeAt ?? resumePoint?.position ?? Duration.zero;
+      // A silent resume deserves a way to notice it and undo it. Only when the
+      // saved position chose the start: an explicit resumeAt (a hand-off or a
+      // retry) is not news to the viewer.
+      _resumeHintPosition =
+          widget.resumeAt == null && startPosition > Duration.zero
+          ? startPosition
+          : null;
       // mpv reads its hwdec, cache and demuxer limits when the media opens.
       // These used to be applied without waiting, so the first open raced them
       // and could start with defaults. Resolution has been running meanwhile,
@@ -2955,6 +3080,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       WidgetsBinding.instance.removeObserver(this);
     } catch (_) {}
     _hideControlsTimer?.cancel();
+    _gestures.dispose();
     _sleepTimer?.cancel();
     _unlockButtonTimer?.cancel();
     _errorRecoveryTimer?.cancel();
@@ -3166,6 +3292,48 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                 }
                 _toggleControlsVisibility();
               },
+              // Touch-only gestures: edge swipes (brightness / volume), a
+              // horizontal scrub and hold-for-2x. A desktop has none of them
+              // (the controller ignores them there too), so no recognizer is
+              // registered to compete with the window.
+              onVerticalDragStart: _useTouchGestures
+                  ? (d) => unawaited(
+                      _gestures.verticalDragStart(d.localPosition, context.size ?? Size.zero),
+                    )
+                  : null,
+              onVerticalDragUpdate: _useTouchGestures
+                  ? (d) => _gestures.verticalDragUpdate(
+                      d.primaryDelta ?? 0,
+                      context.size?.height ?? 0,
+                    )
+                  : null,
+              onVerticalDragEnd: _useTouchGestures
+                  ? (_) => _gestures.verticalDragEnd()
+                  : null,
+              onVerticalDragCancel:
+                  _useTouchGestures ? _gestures.verticalDragEnd : null,
+              onHorizontalDragStart: _useTouchGestures
+                  ? (d) => _gestures.horizontalDragStart(d.globalPosition.dx)
+                  : null,
+              onHorizontalDragUpdate: _useTouchGestures
+                  ? (d) => _gestures.horizontalDragUpdate(
+                      d.globalPosition.dx,
+                      MediaQuery.sizeOf(context).width,
+                    )
+                  : null,
+              onHorizontalDragEnd: _useTouchGestures
+                  ? (_) => _gestures.horizontalDragEnd()
+                  : null,
+              onHorizontalDragCancel:
+                  _useTouchGestures ? _gestures.horizontalDragEnd : null,
+              onLongPressStart: _useTouchGestures
+                  ? (_) => _gestures.speedBoostStart()
+                  : null,
+              onLongPressEnd: _useTouchGestures
+                  ? (_) => _gestures.speedBoostEnd()
+                  : null,
+              onLongPressCancel:
+                  _useTouchGestures ? _gestures.speedBoostEnd : null,
               onDoubleTapDown: (details) {
                 if (_isScreenLocked) return;
                 if (!kIsWeb &&
@@ -3220,6 +3388,22 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                               : 0,
                         );
                       },
+                    ),
+                  ),
+
+                  // Edge rail (brightness / volume) and the scrub / 2x toast.
+                  // Always in the tree and empty when idle, so the Stack never
+                  // changes shape.
+                  Positioned.fill(
+                    child: TransientOverlay<PlayerRail>(
+                      value: _gestures.rail,
+                      builder: (context, rail) => rail,
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: TransientOverlay<String>(
+                      value: _gestures.toast,
+                      builder: (context, message) => PlayerToast(message),
                     ),
                   ),
 
@@ -3523,6 +3707,29 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                         ),
                       ),
                     ),
+
+                  // "Resumed from 12:34 - start over?" Alongside playback, never
+                  // gating it; expires on its own.
+                  if (_showResumeHint &&
+                      _resumeHintPosition != null &&
+                      !_isScreenLocked &&
+                      !_isPipMode &&
+                      _ended == null)
+                    ResumeHint(
+                      position: _resumeHintPosition!,
+                      isTv: _isTv,
+                      onStartOver: () {
+                        _resumeHintPosition = null;
+                        unawaited(_player.seek(Duration.zero));
+                      },
+                      onDismissed: () {
+                        if (mounted) setState(() => _showResumeHint = false);
+                      },
+                    ),
+
+                  // What the media ending means, instead of a dead frame.
+                  if (_ended case final kind? when !_isPipMode)
+                    _buildEndedCard(kind),
 
                   // Player Controls Layer (Top & Bottom Bars)
                   if (!_isLoading && _error.isEmpty && !_isScreenLocked && !_isPipMode)
