@@ -3424,6 +3424,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                         onTogglePlay: _togglePlayPause,
                         onExitPip: _togglePip,
                         onClose: _exitPlayer,
+                        exitPipLabel: AppLocalizations.of(context)!.pip,
+                        closeLabel: AppLocalizations.of(context)!.close,
                       ),
                     ),
                 ],

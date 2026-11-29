@@ -174,7 +174,7 @@ const Map<String, int> _budget = <String, int>{
   'lib/features/nuvio/presentation/nuvio_plugins_view.dart': 0,
   'lib/features/nuvio/presentation/nuvio_scraper_settings_dialog.dart': 0,
   'lib/features/player/presentation/mediakit/mediakit_more_sheet.dart': 4,
-  'lib/features/player/presentation/mediakit/mediakit_player_screen.dart': 12,
+  'lib/features/player/presentation/mediakit/mediakit_player_screen.dart': 11,
   'lib/features/profile/presentation/profiles_screen.dart': 0,
   'lib/features/search/presentation/search_screen.dart': 3,
   'lib/features/settings/presentation/account_settings_screen.dart': 5,

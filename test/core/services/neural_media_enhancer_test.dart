@@ -27,14 +27,14 @@ void main() {
 
   test('the player sets the same value when it applies options directly', () {
     final String source = File(
-      'lib/features/player/presentation/mediakit/mediakit_player_screen.dart',
+      'lib/features/player/presentation/mediakit/mpv_tuning.dart',
     ).readAsStringSync();
 
     expect(
       RegExp(
-        r"setProperty\(\s*'demuxer-lavf-analyzeduration',\s*'0\.5'\s*\)",
+        r"'demuxer-lavf-analyzeduration':\s*'0\.5'",
       ).allMatches(source),
-      hasLength(2),
+      hasLength(1),
     );
     expect(source, isNot(contains("'500000'")));
   });

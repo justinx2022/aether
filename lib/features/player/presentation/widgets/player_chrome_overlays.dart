@@ -131,8 +131,12 @@ class PlayerPipHud extends StatelessWidget {
     required this.onTogglePlay,
     required this.onExitPip,
     required this.onClose,
+    required this.exitPipLabel,
+    required this.closeLabel,
   });
 
+  final String exitPipLabel;
+  final String closeLabel;
   final bool playing;
   final VoidCallback onTogglePlay;
   final VoidCallback onExitPip;
@@ -172,7 +176,7 @@ class PlayerPipHud extends StatelessWidget {
                     color: Colors.white,
                     size: 16,
                   ),
-                  tooltip: 'Exit PiP',
+                  tooltip: exitPipLabel,
                   onPressed: onExitPip,
                 ),
                 IconButton(
@@ -181,7 +185,7 @@ class PlayerPipHud extends StatelessWidget {
                     color: Colors.white,
                     size: 16,
                   ),
-                  tooltip: 'Close Player',
+                  tooltip: closeLabel,
                   onPressed: onClose,
                 ),
               ],
