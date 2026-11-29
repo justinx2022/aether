@@ -280,6 +280,34 @@ class PluginStorageService {
     }
   }
 
+  /// Plugins that shipped in a release and were later withdrawn. Devices that
+  /// installed them keep the copy on disk (it is not part of the bundled
+  /// assets any more), and it keeps loading against a native engine that no
+  /// longer has the extractors it depends on, so streams stop resolving.
+  /// They are removed on cold start; the active-provider fallback then
+  /// selects the Catalogue.
+  static const _retiredPluginPackages = ['dev.justin.cinejoy'];
+
+  Future<void> _removeRetiredPlugins(Directory rootDir) async {
+    for (final pkg in _retiredPluginPackages) {
+      try {
+        final path = resolvePluginPathWithin(rootDir.path, pkg);
+        if (path == null) continue;
+        final dir = Directory(path);
+        if (await dir.exists()) {
+          await dir.delete(recursive: true);
+          if (kDebugMode) {
+            debugPrint('PluginStorageService: Removed retired plugin $pkg');
+          }
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('PluginStorageService: Could not remove retired $pkg: $e');
+        }
+      }
+    }
+  }
+
   /// Ensures that Aether built-in plugins (Catalogue, YoTurkish, WLEXT) are installed on disk
   /// so that on cold start all segments are immediately present without network.
   Future<void> _ensureBuiltinPlugins(Directory rootDir) async {
@@ -385,6 +413,7 @@ class PluginStorageService {
     }
 
     // Auto-install bundled Aether plugins on cold start
+    await _removeRetiredPlugins(rootDir);
     await _ensureBuiltinPlugins(rootDir);
 
     // Async list avoids blocking the UI thread on slow scoped storage on
