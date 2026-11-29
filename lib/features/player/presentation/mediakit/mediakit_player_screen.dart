@@ -17,14 +17,12 @@ import 'package:window_manager/window_manager.dart';
 import '../../../../core/domain/entity/multimedia_item.dart';
 import '../../../../core/logger/playback_trace.dart';
 import '../../../../core/network/dio_client_provider.dart';
-import '../../../../core/network/http_defaults.dart';
 import '../../data/subtitle_providers.dart';
 import '../../../../core/providers/device_info_provider.dart';
 import '../../../../core/services/buffered_video_saver.dart';
 import '../../../../core/services/local_proxy_service.dart';
 import '../../../../core/services/provider_health_service.dart';
 import '../../../../core/services/stream_prewarmer.dart';
-import '../../../../core/services/neural_media_enhancer.dart';
 import '../../../settings/presentation/ai_settings_provider.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/stream_quality_sorter.dart';
@@ -67,6 +65,7 @@ import '../widgets/player_stream_widgets.dart';
 import 'mediakit_more_sheet.dart';
 import 'mediakit_subtitle_sheet.dart';
 import 'mpv_subtitle_playback.dart';
+import 'mpv_tuning.dart';
 import '../../../../shared/widgets/maturity_rating.dart';
 
 /// High-Performance Desktop Player Engine powered by `media_kit` (libmpv).
@@ -611,161 +610,16 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     );
   }
 
-  Future<void> _applyMpvOptimizations() async {
-    if (_player.platform is NativePlayer) {
-      final native = _player.platform as NativePlayer;
-      try {
-        if (!kIsWeb && Platform.isAndroid) {
-          // Zero-copy direct hardware decoding into Android SurfaceTexture
-          await native.setProperty('hwdec', 'mediacodec');
-          await native.setProperty('scale', 'bilinear');
-          await native.setProperty('cscale', 'bilinear');
-          await native.setProperty(
-            'framedrop',
-            'yes',
-          ); // Standard decode drop, NOT vo
-          // Mobile cache tuning (high-throughput readahead, fills buffer aggressively)
-          await native.setProperty('cache', 'yes');
-          await native.setProperty('cache-pause-wait', '2');
-          await native.setProperty('demuxer-lavf-probesize', '1048576');
-          // Seconds: 500000 is rejected as out of range, not read as 0.5 s.
-          await native.setProperty('demuxer-lavf-analyzeduration', '0.5');
-          await native.setProperty('hr-seek', 'yes');
-          await native.setProperty('hr-seek-framedrop', 'yes');
-          await native.setProperty('network-timeout', '10');
-          await native.setProperty(
-            'stream-lavf-o',
-            'timeout=10000000,reconnect_streamed=1,reconnect_delay_max=2',
-          );
-          await native.setProperty('demuxer-lavf-o', 'allowed_extensions=ALL');
-          // Prefer English audio tracks by default across all containers
-          await native.setProperty('alang', 'eng,en,enUS,en-US');
-        } else if (!kIsWeb && Platform.isWindows) {
-          // Use 'auto-copy' (d3d11va-copy) on Windows.
-          // This ensures universal compatibility on dual-GPU laptops (AMD Ryzen APU + AMD Radeon dGPU,
-          // AMD SmartShift, Intel + AMD, NVIDIA Optimus) across ALL generations without cross-adapter EGL/D3D sharing crashes.
-          await native.setProperty('hwdec', 'auto-copy');
-
-          // Fast GPU Scaling & Low-Overhead Shaders (Optimized for Intel UHD & Integrated GPUs)
-          await native.setProperty('scale', 'bilinear');
-          await native.setProperty('dscale', 'bilinear');
-          await native.setProperty('cscale', 'bilinear');
-          await native.setProperty('correct-downscaling', 'no');
-          await native.setProperty('linear-downscaling', 'no');
-          await native.setProperty('sigmoid-upscaling', 'no');
-
-          // Lightweight HDR Tone Mapping (Mobius curve, skip full-frame compute shader)
-          await native.setProperty('tone-mapping', 'mobius');
-          await native.setProperty('tone-mapping-compute-peak', 'no');
-
-          // Direct Decoder Rendering disabled on Windows to prevent ANGLE/EGL surface crashes on AMD/hybrid GPUs
-          await native.setProperty('vd-lavc-dr', 'no');
-          await native.setProperty('framedrop', 'vo');
-          await native.setProperty('video-sync', 'audio');
-
-          // High-throughput caching for instant start + full network line speed utilization
-          await native.setProperty('cache', 'yes');
-          await native.setProperty('cache-pause-wait', '2');
-          await native.setProperty('demuxer-lavf-probesize', '1048576');
-          // Seconds: 500000 is rejected as out of range, not read as 0.5 s.
-          await native.setProperty('demuxer-lavf-analyzeduration', '0.5');
-          await native.setProperty('hr-seek', 'yes');
-          await native.setProperty('hr-seek-framedrop', 'yes');
-          await native.setProperty('network-timeout', '10');
-
-          // Treat localhost as local (disable network buffering logic)
-          await native.setProperty(
-            'stream-lavf-o',
-            'timeout=10000000,reconnect_streamed=1,reconnect_delay_max=2',
-          );
-          await native.setProperty('demuxer-lavf-o', 'allowed_extensions=ALL');
-          // Prefer English audio tracks by default across all containers
-          await native.setProperty('alang', 'eng,en,enUS,en-US');
-        }
-
-        if (_settings?.hardwareDecoding == false) {
-          await native.setProperty('hwdec', 'no');
-        }
-        // The viewer's buffer, in the three units mpv splits it into. All
-        // three come from one choice: the byte budget and the read-ahead are
-        // whichever of the two runs out first, so a read-ahead shorter than
-        // the duration would quietly cap it at what used to be a hardcoded
-        // minute, and a byte budget smaller than the size would do the same.
-        final plan = _bufferPlan();
-        await native.setProperty(
-          'demuxer-max-bytes',
-          '${plan.megabytes * 1024 * 1024}',
-        );
-        await native.setProperty(
-          'demuxer-max-back-bytes',
-          '${resolveCacheBehindBytes(plan.megabytes)}',
-        );
-        await native.setProperty('demuxer-readahead-secs', '${plan.seconds}');
-        await native.setProperty('cache-secs', '${plan.seconds}');
-        await _applySubtitleStyle(native);
-
-        await native.setProperty('alang', 'eng,en,enUS,en-US');
-        await native.setProperty('audio-pitch-correction', 'yes');
-        await native.setProperty('user-agent', kDefaultBrowserUserAgent);
-
-        // Aether Neural AI Enhancements (Dahl Core)
-        final aiSettings = _read(aiSettingsProvider).asData?.value;
-        if (aiSettings != null && aiSettings.aiEnabled) {
-          // 1. Dialogue Isolation & Night Mode Audio Filters
-          final af = NeuralMediaEnhancer.buildAudioFilter(aiSettings);
-          if (af != null) {
-            await native.setProperty('af', af);
-          }
-          // 2. HDR10 to SDR Tone Mapping
-          for (final entry in NeuralMediaEnhancer.buildToneMappingOptions(
-            aiSettings,
-          ).entries) {
-            await native.setProperty(entry.key, entry.value);
-          }
-          // 3. Anti-Banding & Gradient Smoothing
-          for (final entry in NeuralMediaEnhancer.buildAntiBandingOptions(
-            aiSettings,
-          ).entries) {
-            await native.setProperty(entry.key, entry.value);
-          }
-          // 4. Dynamic Demuxer & Instant Seek
-          for (final entry in NeuralMediaEnhancer.buildDemuxerTuningOptions(
-            aiSettings,
-          ).entries) {
-            await native.setProperty(entry.key, entry.value);
-          }
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('[MediaKit] Error configuring mpv properties: $e');
-        }
-      }
-    }
-  }
-
-  /// The viewer's subtitle appearance, in mpv's terms: a scale relative to
-  /// mpv's own default rather than libVLC's inverse-relative size.
-  Future<void> _applySubtitleStyle(NativePlayer native) async {
-    final settings = _settings;
-    if (settings == null) return;
-    final scale = (settings.subtitleSize / 22).clamp(0.5, 3.0);
-    await native.setProperty('sub-scale', scale.toStringAsFixed(2));
-    await native.setProperty(
-      'sub-color',
-      _mpvColor(Color(settings.subtitleColor)),
+  Future<void> _applyMpvOptimizations() {
+    final plan = _bufferPlan();
+    return applyMpvTuning(
+      _player,
+      settings: _settings,
+      buffer: plan,
+      ai: _read(aiSettingsProvider).asData?.value,
+      cacheBehindBytes: resolveCacheBehindBytes(plan.megabytes),
     );
-    final background = Color(settings.subtitleBackgroundColor)
-        .withValues(alpha: settings.subtitleBackgroundOpacity.clamp(0.0, 1.0));
-    await native.setProperty('sub-back-color', _mpvColor(background));
-    // Crisp floating subtitle styling with outline and subtle shadow
-    await native.setProperty('sub-border-size', '2.5');
-    await native.setProperty('sub-border-color', '#ff000000');
-    await native.setProperty('sub-shadow-offset', '1.0');
-    await native.setProperty('sub-shadow-color', '#80000000');
   }
-
-  String _mpvColor(Color color) =>
-      '#${color.toARGB32().toRadixString(16).padLeft(8, '0')}';
 
   Episode? get _effectiveCurrentEpisode {
     if (_currentEpisode != null) return _currentEpisode;
@@ -1871,19 +1725,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       // the local proxy routed every normal HTTP stream through an extra hop.
       // The proxy remains the one-shot fallback for streams that need playlist
       // rewriting, header repair, or disguised-segment relabelling.
-      if (_player.platform is NativePlayer) {
-        final native = _player.platform as NativePlayer;
-        final referer = headers['Referer'] ?? headers['referer'];
-        await native.setProperty('referer', referer ?? '');
-        final extraFields = <String>[];
-        headers.forEach((k, v) {
-          final lk = k.toLowerCase();
-          if (lk != 'referer' && lk != 'user-agent') {
-            extraFields.add('$k: $v');
-          }
-        });
-        await native.setProperty('http-header-fields', extraFields.join(','));
-      }
+      await _applyRequestHeaders(headers);
 
       _attemptOpenedAt = DateTime.now();
       await _player.open(
@@ -1892,14 +1734,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       );
       if (_disposed || !mounted || token != _openToken) return;
       _armStartupWatchdog(token);
-      setState(() {
-        if (_player.state.playing) {
-          _isLoading = false;
-          _isSwitching = false;
-          _hasPlayedOnce = true;
-          _stopTorrentStatusPolling();
-        }
-      });
+      _markPlayingIfStarted();
     } catch (e) {
       if (kDebugMode) debugPrint('[MediaKit] Failed to open stream $index: $e');
       _trace?.warn('open-failed', 'attempt=$index error=${e.runtimeType}');
@@ -1908,6 +1743,35 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       _recordProviderHealth(success: false, reason: 'could not open: $e');
       _failoverNext();
     }
+  }
+
+  /// Hands the source's own headers to mpv. The User-Agent is set once at
+  /// startup and the Referer has its own property, so neither goes in the
+  /// free-form field list.
+  Future<void> _applyRequestHeaders(Map<String, String> headers) async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return;
+    await native.setProperty(
+      'referer',
+      headers['Referer'] ?? headers['referer'] ?? '',
+    );
+    final fields = [
+      for (final e in headers.entries)
+        if (!const {'referer', 'user-agent'}.contains(e.key.toLowerCase()))
+          '${e.key}: ${e.value}',
+    ];
+    await native.setProperty('http-header-fields', fields.join(','));
+  }
+
+  void _markPlayingIfStarted() {
+    setState(() {
+      if (_player.state.playing) {
+        _isLoading = false;
+        _isSwitching = false;
+        _hasPlayedOnce = true;
+        _stopTorrentStatusPolling();
+      }
+    });
   }
 
   /// Retries an engine-rejected URL through the local proxy, which can hand
@@ -1949,14 +1813,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       if (_disposed || !mounted || token != _openToken) return true;
       _trace?.lap('proxy-retry', 'reopened attempt=$_attemptIndex');
       _armStartupWatchdog(token);
-      setState(() {
-        if (_player.state.playing) {
-          _isLoading = false;
-          _isSwitching = false;
-          _hasPlayedOnce = true;
-          _stopTorrentStatusPolling();
-        }
-      });
+      _markPlayingIfStarted();
       return true;
     } catch (e) {
       if (kDebugMode) debugPrint('[MediaKit] Proxy fallback failed: $e');
@@ -1989,19 +1846,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _attemptTriedDirect = true;
     try {
       _unrecognizedFormatErrors = 0;
-      if (_player.platform is NativePlayer) {
-        final native = _player.platform as NativePlayer;
-        final referer = headers['Referer'] ?? headers['referer'];
-        await native.setProperty('referer', referer ?? '');
-        final extraFields = <String>[];
-        headers.forEach((k, v) {
-          final lk = k.toLowerCase();
-          if (lk != 'referer' && lk != 'user-agent') {
-            extraFields.add('$k: $v');
-          }
-        });
-        await native.setProperty('http-header-fields', extraFields.join(','));
-      }
+      await _applyRequestHeaders(headers);
       _attemptOpenedAt = DateTime.now();
       _attemptHasVideoTrack = false;
       _attemptSawVideoParamsReset = false;
@@ -2012,14 +1857,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       if (_disposed || !mounted || token != _openToken) return true;
       _trace?.lap('direct-retry', 'reopened attempt=$_attemptIndex');
       _armStartupWatchdog(token);
-      setState(() {
-        if (_player.state.playing) {
-          _isLoading = false;
-          _isSwitching = false;
-          _hasPlayedOnce = true;
-          _stopTorrentStatusPolling();
-        }
-      });
+      _markPlayingIfStarted();
       return true;
     } catch (e) {
       if (kDebugMode) debugPrint('[MediaKit] Direct fallback failed: $e');
@@ -3099,6 +2937,23 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     super.dispose();
   }
 
+  static int? _digitOf(LogicalKeyboardKey key) {
+    const keys = [
+      LogicalKeyboardKey.digit0,
+      LogicalKeyboardKey.digit1,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.digit6,
+      LogicalKeyboardKey.digit7,
+      LogicalKeyboardKey.digit8,
+      LogicalKeyboardKey.digit9,
+    ];
+    final i = keys.indexOf(key);
+    return i < 0 ? null : i;
+  }
+
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
@@ -3113,6 +2968,38 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
         return KeyEventResult.handled;
       }
       return KeyEventResult.handled;
+    }
+
+    final key = event.logicalKey;
+    // Desktop-only extras. On a television the arrow keys are the D-pad and
+    // belong to focus traversal, so up/down never change volume there.
+    if (!_isTv && !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      if (key == LogicalKeyboardKey.arrowUp ||
+          key == LogicalKeyboardKey.arrowDown) {
+        final step = key == LogicalKeyboardKey.arrowUp ? 5 : -5;
+        final level = (_player.state.volume + step).clamp(0.0, 100.0);
+        unawaited(_player.setVolume(level));
+        _showToast('Volume ${level.round()}%');
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyJ) {
+        _seekRelative(-10);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyL) {
+        _seekRelative(10);
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.keyK) {
+        _togglePlayPause();
+        return KeyEventResult.handled;
+      }
+      // 0-9 jump to that tenth of the video, as on the web players.
+      final digit = _digitOf(key);
+      if (digit != null && _duration > Duration.zero) {
+        unawaited(_player.seek(_duration * (digit / 10)));
+        return KeyEventResult.handled;
+      }
     }
 
     if (event.logicalKey == LogicalKeyboardKey.space) {
