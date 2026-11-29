@@ -197,7 +197,7 @@ class SubtitlePreview extends StatelessWidget {
                   foreground: Paint()
                     ..style = PaintingStyle.stroke
                     ..strokeWidth = outline
-                    ..color = style.outlineColor ?? const Color(0xFF000000),
+                    ..color = style.outlineColor,
                 ),
               ),
             Text(

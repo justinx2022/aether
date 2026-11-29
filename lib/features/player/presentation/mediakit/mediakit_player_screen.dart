@@ -59,6 +59,7 @@ import '../overlays/player_startup_view.dart';
 import '../overlays/side_car_fetch.dart';
 import '../overlays/side_car_subtitle_view.dart';
 import '../widgets/hotstar_player_style.dart';
+import '../widgets/player_chrome_overlays.dart';
 import '../widgets/player_control_components.dart';
 import '../widgets/player_sheet_header.dart';
 import '../widgets/player_stream_widgets.dart';
@@ -2487,83 +2488,48 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                         title: l10n.playerQualityAndSources,
                         isTv: _isTv,
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: HotstarPlayerStyle.glassPillBackground,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(8),
-                                  onTap: () => setSheetState(() => selectedTab = 0),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(vertical: 8),
-                                    decoration: BoxDecoration(
-                                      color: selectedTab == 0
-                                          ? HotstarPlayerStyle.accent
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      'Sources (${streams.length})',
-                                      style: TextStyle(
-                                        color: selectedTab == 0
-                                            ? Colors.white
-                                            : Colors.white70,
-                                        fontWeight: selectedTab == 0
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(8),
-                                  onTap: () => setSheetState(() => selectedTab = 1),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(vertical: 8),
-                                    decoration: BoxDecoration(
-                                      color: selectedTab == 1
-                                          ? HotstarPlayerStyle.accent
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      'Quality & Tracks',
-                                      style: TextStyle(
-                                        color: selectedTab == 1
-                                            ? Colors.white
-                                            : Colors.white70,
-                                        fontWeight: selectedTab == 1
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      PlayerSegmentedTabs(
+                        labels: ['Sources (${streams.length})', 'Quality & Tracks'],
+                        selected: selectedTab,
+                        onSelected: (i) => setSheetState(() => selectedTab = i),
+                        background: HotstarPlayerStyle.glassPillBackground,
+                        activeColor: HotstarPlayerStyle.accent,
                       ),
                       Flexible(
                         child: ListView(
                           shrinkWrap: true,
                           padding: const EdgeInsets.only(bottom: 16),
                           children: [
-                            if (selectedTab == 0) ...[
+                            if (selectedTab == 0)
+                              ..._sourceRows(sheetContext, streams, playingIndex)
+                            else
+                              ..._qualityRows(
+                                sheetContext,
+                                l10n,
+                                streams,
+                                playingIndex,
+                                videoTracks,
+                                activeTrack,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  List<Widget> _sourceRows(
+    BuildContext sheetContext,
+    List<StreamResult> streams,
+    int playingIndex,
+  ) => [
                               // TAB 0: PROVIDER SERVERS & SOURCES
                               const PanelSubheader(
                                 title: 'Provider Servers & Mirrors',
@@ -2637,7 +2603,16 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                                   },
                                 );
                               }(),
-                            ] else ...[
+  ];
+
+  List<Widget> _qualityRows(
+    BuildContext sheetContext,
+    AppLocalizations l10n,
+    List<StreamResult> streams,
+    int playingIndex,
+    List<VideoTrack> videoTracks,
+    VideoTrack? activeTrack,
+  ) => [
                               // TAB 1: RESOLUTION / STREAM QUALITY
                               const PanelSubheader(title: 'Quality & Resolution'),
 
@@ -2769,20 +2744,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                                   }(),
                                 ],
                               ],
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
+  ];
 
   Future<void> _saveBufferedVideoToDownloads() async {
     final streams = _resolved?.streams ?? _candidates;
@@ -3267,41 +3229,10 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                   // says what is happening without replacing the frame with
                   // the full startup screen.
                   if (_isSwitching && _error.isEmpty)
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              _currentQualityLabel == 'Sources'
-                                  ? 'Switching source…'
-                                  : 'Switching to $_currentQualityLabel…',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    PlayerSwitchingPill(
+                      label: _currentQualityLabel == 'Sources'
+                          ? 'Switching source…'
+                          : 'Switching to $_currentQualityLabel…',
                     ),
 
                   // Seamless / Stremio Startup Overlay
@@ -3310,15 +3241,14 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                       title: _item.title,
                       onPick: (index) =>
                           _openCandidate(index, startAt: _position),
-                      episodeLine: _effectiveCurrentEpisode != null
-                          ? (_effectiveCurrentEpisode!.name.isNotEmpty
-                                ? (_effectiveCurrentEpisode!.season > 0
-                                      ? 'S${_effectiveCurrentEpisode!.season} E${_effectiveCurrentEpisode!.episode} - ${_effectiveCurrentEpisode!.name}'
-                                      : 'Episode ${_effectiveCurrentEpisode!.episode} - ${_effectiveCurrentEpisode!.name}')
-                                : (_effectiveCurrentEpisode!.season > 0
-                                      ? 'Season ${_effectiveCurrentEpisode!.season} Episode ${_effectiveCurrentEpisode!.episode}'
-                                      : 'Episode ${_effectiveCurrentEpisode!.episode}'))
-                          : null,
+                      episodeLine: switch (_effectiveCurrentEpisode) {
+                        final e? => episodeLine(
+                          season: e.season,
+                          episode: e.episode,
+                          name: e.name,
+                        ),
+                        null => null,
+                      },
                       logoUrl: _item.logoUrl,
                       backdropUrl: _item.backdropImageUrl,
                       sourceName:
@@ -3409,73 +3339,22 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                       _currentSkipSegment != null &&
                       !_isLoading &&
                       _error.isEmpty)
-                    Builder(
-                      builder: (context) {
-                        final seg = _currentSkipSegment!;
-                        final l10n = AppLocalizations.of(context);
-                        final label = seg.type == SkipType.intro
-                            ? (l10n?.skipIntro ?? 'Skip Intro')
-                            : (seg.type == SkipType.outro
-                                ? (l10n?.skipOutro ?? 'Skip Outro')
-                                : (l10n?.skipRecap ?? 'Skip Recap'));
-                        return Positioned(
-                          bottom: _controlsVisible ? 90 : 36,
-                          right: 24,
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(24),
-                              onTap: () {
-                                final target = Duration(
-                                  milliseconds: (seg.endTime * 1000).round(),
-                                );
-                                _player.seek(target);
-                                _onUserActivity();
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.85),
-                                  borderRadius: BorderRadius.circular(24),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.35),
-                                    width: 1.2,
-                                  ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Colors.black45,
-                                      blurRadius: 12,
-                                      offset: Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.fast_forward_rounded,
-                                      color: Colors.white,
-                                      size: 20,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      label,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                    Positioned(
+                      bottom: _controlsVisible ? 90 : 36,
+                      right: 24,
+                      child: PlayerFloatingPill(
+                        icon: Icons.fast_forward_rounded,
+                        label: _skipLabel(_currentSkipSegment!),
+                        onTap: () {
+                          _player.seek(
+                            Duration(
+                              milliseconds:
+                                  (_currentSkipSegment!.endTime * 1000).round(),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                          _onUserActivity();
+                        },
+                      ),
                     ),
 
                   // Netflix-style age badge on start, then fades. Informational
@@ -3486,59 +3365,18 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                   // Floating Unlock Button when Screen is Locked
                   if (_isScreenLocked && _showUnlockButton)
                     Center(
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(30),
-                          onTap: () {
-                            setState(() {
-                              _isScreenLocked = false;
-                              _showUnlockButton = false;
-                              _controlsVisible = true;
-                            });
-                            _startControlsTimer();
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 24,
-                              vertical: 14,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.9),
-                              borderRadius: BorderRadius.circular(30),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.3),
-                                width: 1.5,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Colors.black54,
-                                  blurRadius: 16,
-                                  spreadRadius: 2,
-                                ),
-                              ],
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.lock_open_rounded,
-                                  color: Colors.white,
-                                  size: 22,
-                                ),
-                                SizedBox(width: 10),
-                                Text(
-                                  'Screen Locked. Tap to Unlock',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                      child: PlayerFloatingPill(
+                        icon: Icons.lock_open_rounded,
+                        label: 'Screen Locked. Tap to Unlock',
+                        large: true,
+                        onTap: () {
+                          setState(() {
+                            _isScreenLocked = false;
+                            _showUnlockButton = false;
+                            _controlsVisible = true;
+                          });
+                          _startControlsTimer();
+                        },
                       ),
                     ),
 
@@ -3581,58 +3419,11 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                   // Desktop / Mobile PiP HUD Overlay
                   if (_isPipMode)
                     Positioned.fill(
-                      child: Stack(
-                        children: [
-                          Center(
-                            child: IconButton(
-                              iconSize: 44,
-                              icon: Icon(
-                                _playing
-                                    ? Icons.pause_circle_filled_rounded
-                                    : Icons.play_circle_fill_rounded,
-                                color: Colors.white.withValues(alpha: 0.85),
-                              ),
-                              onPressed: _togglePlayPause,
-                            ),
-                          ),
-                          Positioned(
-                            top: 8,
-                            right: 8,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.7),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: Colors.white24,
-                                  width: 0.5,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.open_in_full_rounded,
-                                      color: Colors.white,
-                                      size: 16,
-                                    ),
-                                    tooltip: 'Exit PiP',
-                                    onPressed: _togglePip,
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      color: Colors.white,
-                                      size: 16,
-                                    ),
-                                    tooltip: 'Close Player',
-                                    onPressed: _exitPlayer,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+                      child: PlayerPipHud(
+                        playing: _playing,
+                        onTogglePlay: _togglePlayPause,
+                        onExitPip: _togglePip,
+                        onClose: _exitPlayer,
                       ),
                     ),
                 ],
@@ -3655,15 +3446,14 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     final ep = _effectiveCurrentEpisode;
     final prev = _previousEpisode;
     final next = _nextEpisode;
-    final String? epText = ep != null
-        ? (ep.name.isNotEmpty
-              ? (ep.season > 0
-                    ? 'S${ep.season} E${ep.episode} — ${ep.name}'
-                    : 'Episode ${ep.episode} — ${ep.name}')
-              : (ep.season > 0
-                    ? 'Season ${ep.season} Episode ${ep.episode}'
-                    : 'Episode ${ep.episode}'))
-        : null;
+    final String? epText = ep == null
+        ? null
+        : episodeLine(
+            season: ep.season,
+            episode: ep.episode,
+            name: ep.name,
+            separator: ' — ',
+          );
 
     final hasEpNav = prev != null || next != null;
 
@@ -3935,6 +3725,15 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
         ],
       ),
     );
+  }
+
+  String _skipLabel(SkipSegment seg) {
+    final l10n = AppLocalizations.of(context);
+    return switch (seg.type) {
+      SkipType.intro => l10n?.skipIntro ?? 'Skip Intro',
+      SkipType.outro => l10n?.skipOutro ?? 'Skip Outro',
+      _ => l10n?.skipRecap ?? 'Skip Recap',
+    };
   }
 
   void _cyclePlaybackSpeed() {
