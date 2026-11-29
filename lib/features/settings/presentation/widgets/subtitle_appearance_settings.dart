@@ -162,7 +162,7 @@ class SubtitlePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = subtitleStyleFrom(settings);
     final fontSize = subtitleFontSize(style, MediaQuery.sizeOf(context));
-    final outline = (style.outlineThickness ?? 0).toDouble();
+    final outline = style.outlineThickness.toDouble();
 
     return Container(
       // Tracks the text so the preview reads as a frame rather than a label,
