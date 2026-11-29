@@ -8,10 +8,10 @@
     {
       "packageName": "dev.justin.catalogue",
       "name": "Aether Core Catalogue",
-      "version": 17,
+      "version": 19,
       "supportsCategoryPagination": true,
       "baseUrl": "https://v3-cinemeta.strem.io",
-      "description": "Universal Hollywood & Western Movies and TV Series Catalog (Multi-Source Direct HLS 1080p: VidZee, VidRock, VidSpark, VixSrc, 2Embed)",
+      "description": "Universal Hollywood & Western Movies and TV Series Catalog (Multi-Source Direct HLS 1080p: VidZee, VidRock, VidSpark, VixSrc)",
       "authors": ["Aether"],
       "languages": ["en"],
       "categories": ["Movie", "TvSeries"],
