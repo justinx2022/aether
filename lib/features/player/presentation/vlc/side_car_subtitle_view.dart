@@ -24,7 +24,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show Bidi;
-import 'package:vlc_player/vlc_player.dart';
 
 import '../../../settings/presentation/player_settings_provider.dart';
 import '../../domain/side_car_subtitles.dart';
@@ -281,8 +280,8 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
 
   /// One cue: the text over its outline, in a box when the viewer asked for
   /// one - the preview's drawing, at the player's size.
-  Widget _cue(SubtitleCue cue, VlcSubtitleStyle style, double fontSize) {
-    final outline = (style.outlineThickness ?? 0).toDouble();
+  Widget _cue(SubtitleCue cue, SubtitleStyle style, double fontSize) {
+    final outline = style.outlineThickness.toDouble();
     final direction = Bidi.detectRtlDirectionality(cue.text)
         ? TextDirection.rtl
         : TextDirection.ltr;
@@ -330,7 +329,7 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
                       ..style = PaintingStyle.stroke
                       ..strokeWidth = outline
                       ..strokeJoin = StrokeJoin.round
-                      ..color = style.outlineColor ?? const Color(0xFF000000),
+                      ..color = style.outlineColor,
                   ),
                 ),
               text(TextStyle(color: style.color)),
@@ -340,30 +339,4 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
       ),
     );
   }
-}
-
-/// A libVLC controller as the overlay's clock.
-class VlcSubtitlePlayback implements SubtitlePlayback {
-  const VlcSubtitlePlayback(this.controller);
-
-  final VlcPlayerController controller;
-
-  @override
-  Duration get position => controller.value.position;
-
-  @override
-  bool get isPlaying => controller.value.isPlaying;
-
-  @override
-  double get speed => controller.value.playbackSpeed;
-
-  @override
-  Duration get delay => controller.value.subtitleDelay;
-
-  @override
-  void addListener(VoidCallback listener) => controller.addListener(listener);
-
-  @override
-  void removeListener(VoidCallback listener) =>
-      controller.removeListener(listener);
 }

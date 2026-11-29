@@ -88,7 +88,7 @@ void main() {
 
       // Rendered height is video height / relative size — the engine's own
       // rule, read back off the same mapping the engine is handed.
-      final relative = subtitleStyleFrom(settings).relativeFontSize!;
+      final relative = subtitleStyleFrom(settings).relativeFontSize;
       expect(fillStyle(tester).fontSize, 1080 / relative);
     });
 

@@ -13,7 +13,7 @@
 /// first thing tried.
 library;
 
-import 'package:vlc_player/vlc_player.dart';
+import 'playback_backend.dart';
 
 /// A track the viewer was listening to or reading before a reopen.
 class RememberedTrack {
@@ -21,17 +21,16 @@ class RememberedTrack {
   const RememberedTrack({required this.id, this.language, this.name});
 
   /// Snapshots [description], or null when there is nothing selected.
-  static RememberedTrack? of(VlcTrackDescription? description) =>
-      description == null
+  static RememberedTrack? of(BackendTrack? track) => track == null
       ? null
       : RememberedTrack(
-          id: description.id,
-          language: description.language,
-          name: description.name,
+          id: track.id,
+          language: track.language,
+          name: track.label,
         );
 
   /// The engine id at the time it was chosen.
-  final int id;
+  final String id;
 
   /// The track's language tag, when the source declared one.
   final String? language;
@@ -68,8 +67,8 @@ String? _primarySubtag(String? tag) {
 /// Deliberately no positional fallback. "Whatever is second in the list" is a
 /// guess, and a wrong audio track is worse than the engine's own default -
 /// which is what returning null leaves in place.
-VlcTrackDescription? matchRememberedTrack(
-  List<VlcTrackDescription> available,
+BackendTrack? matchRememberedTrack(
+  List<BackendTrack> available,
   RememberedTrack? remembered,
 ) {
   if (remembered == null || available.isEmpty) return null;
@@ -94,7 +93,7 @@ VlcTrackDescription? matchRememberedTrack(
   final name = remembered.name?.trim();
   if (name != null && name.isNotEmpty) {
     for (final track in available) {
-      if (track.name.trim() == name) return track;
+      if (track.label.trim() == name) return track;
     }
   }
 

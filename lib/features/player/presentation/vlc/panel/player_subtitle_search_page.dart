@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shimmer/shimmer.dart';
-import 'package:vlc_player/vlc_player.dart';
 
 import '../../../../../l10n/generated/app_localizations.dart';
 import '../../../../../shared/focus/app_focus.dart';
@@ -41,20 +40,15 @@ import 'player_panel_row.dart';
 class SubtitleSearchPage extends ConsumerStatefulWidget {
   const SubtitleSearchPage({
     required this.onDone,
-    this.controller,
     this.target,
     this.isTv = false,
     this.onFile,
     super.key,
   });
 
-  /// The engine a picked file goes to when [onFile] cannot take it. Null on a
-  /// player whose engine has its own way of taking files, which always passes
-  /// [onFile].
-  final VlcPlayerController? controller;
-
   /// Takes a downloaded result, as a file on this device, and says whether it
-  /// could be used. Null hands the file to [controller] instead.
+  /// could be used. Null means nothing can take it, so every download reports
+  /// failure.
   final Future<bool> Function(Uri file, OnlineSubtitle subtitle)? onFile;
 
   /// A result is on: the page is done.
@@ -241,9 +235,8 @@ class _SubtitleSearchPageState extends ConsumerState<SubtitleSearchPage> {
       });
       return;
     }
-    // The engine refuses side-cars for reasons the page cannot see: a disposed
-    // controller, a URI the platform will not take, an addSlave that comes back
-    // false. Unguarded the throw escapes an unawaited press and the download
+    // The player can refuse a file for reasons the page cannot see: a disposed
+    // player, a URI the platform will not take. Unguarded the throw escapes an unawaited press and the download
     // never ends, leaving every result refusing presses.
     //
     // [SubtitleSearchPage.onFile] can say no as well: a file that downloaded
@@ -251,12 +244,8 @@ class _SubtitleSearchPageState extends ConsumerState<SubtitleSearchPage> {
     var used = false;
     try {
       final onFile = widget.onFile;
-      final controller = widget.controller;
       if (onFile != null) {
         used = await onFile(Uri.file(path), subtitle);
-      } else if (controller != null) {
-        await controller.addSubtitle(Uri.file(path));
-        used = true;
       }
     } catch (_) {
       used = false;

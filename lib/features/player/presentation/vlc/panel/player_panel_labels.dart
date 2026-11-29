@@ -1,17 +1,14 @@
 /// The text the side panel puts in front of the viewer.
 ///
 /// Pure functions over data the app already has, kept out of the widgets so the
-/// awkward half — what a plugin's source string actually looks like, and what
-/// libVLC leaves out of a track description — is testable without a tree.
+/// awkward half — what a plugin's source string actually looks like — is
+/// testable without a tree.
 library;
-
-import 'package:vlc_player/vlc_player.dart';
 
 import '../../../../../core/domain/entity/multimedia_item.dart';
 import '../../../../../core/utils/stream_quality_sorter.dart';
 import '../../../../../l10n/generated/app_localizations.dart';
 import '../../../domain/source_row_status.dart';
-import '../../../domain/track_language.dart';
 
 /// The word a source row shows for what the reachability check found. Shared
 /// by the startup screen's list and the Sources tab, which render it
@@ -140,81 +137,4 @@ String _tidy(String value) {
       .replaceAll(RegExp(r'^(\s*[·•|/-]\s*)+'), '')
       .replaceAll(RegExp(r'(\s*[·•|/-]\s*)+$'), '')
       .trim();
-}
-
-/// A name for a track the engine has not named.
-///
-/// libVLC hands back `Track 3` — or nothing at all — far more often than it
-/// hands back `English (AC3 5.1)`, and a list of numbered rows is not a choice
-/// anybody can make. The language is the next best identity, and it arrives on
-/// the description or, when the description is bare, on the media info entry
-/// beside it.
-String trackLabel(
-  VlcTrackDescription track,
-  VlcMediaTrackInfo? info,
-  AppLocalizations l10n,
-) {
-  final name = track.name.trim();
-  if (name.isNotEmpty && !_isPlaceholderName(name)) return name;
-
-  final language = _languageName(track.language ?? info?.language);
-  if (language != null) return language;
-
-  // A named-but-placeholder track still beats inventing a number of our own:
-  // `Track 3` from the engine and `Track 3` from us are the same row.
-  return name.isEmpty ? l10n.playerTrackNumber(track.id) : name;
-}
-
-/// The second line: codec, channels and bitrate, whichever of them exist.
-///
-/// Never the whole of what VLC knows — a row that wraps is worse than a row
-/// that omits the sample rate.
-String? trackDetail(VlcMediaTrackInfo? info) {
-  if (info == null) return null;
-  final parts = <String>[
-    ?_codecName(info.codec),
-    ?_channelName(info.channels),
-    ?_bitrateName(info.bitrate),
-  ];
-  return parts.isEmpty ? null : parts.join(' · ');
-}
-
-/// Whether [name] is the engine counting rather than naming.
-bool _isPlaceholderName(String name) => RegExp(
-  r'^(audio |subtitle |spu )?track\s*#?\d*$',
-  caseSensitive: false,
-).hasMatch(name);
-
-String? _codecName(String? codec) {
-  final value = codec?.trim();
-  if (value == null || value.isEmpty) return null;
-  // FourCCs read as noise in title case; every codec name here is an acronym.
-  return value.toUpperCase();
-}
-
-String? _channelName(int? channels) => switch (channels) {
-  null || <= 0 => null,
-  1 => 'Mono',
-  2 => 'Stereo',
-  6 => '5.1',
-  8 => '7.1',
-  final int other => '$other ch',
-};
-
-String? _bitrateName(int? bitrate) {
-  // VLC reports 0 for "did not find out", which is not a bitrate.
-  if (bitrate == null || bitrate < 1000) return null;
-  return '${(bitrate / 1000).round()} kbps';
-}
-
-String? _languageName(String? language) {
-  final value = language?.trim();
-  if (value == null || value.isEmpty || value.toLowerCase() == 'und') {
-    return null;
-  }
-  final mapped = languageNameForCode(value);
-  if (mapped != null) return mapped;
-  // Already a name rather than a code, most likely: `Brazilian Portuguese`.
-  if (value.length > 3) return value;
-  return value.toUpperCase();
 }

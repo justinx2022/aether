@@ -1,7 +1,7 @@
-/// The run-time diagnostic switches, and the one property that matters about
-/// them: a normal launch has to behave exactly as it did.
+/// The run-time diagnostic switch, and the one property that matters about it:
+/// a normal launch has to behave exactly as it did.
 ///
-/// These exist to be turned on by a person following pasted instructions on a
+/// It exists to be turned on by a person following pasted instructions on a
 /// machine nobody here owns, so the parsing is deliberately generous about what
 /// counts as "on" and deliberately strict about everything else. A switch that
 /// could be tripped by an unrelated variable, an empty string or a stray `0`
@@ -19,34 +19,28 @@ void main() {
   void env(Map<String, String> values) =>
       PlayerDiagnostics.environment = values;
 
-  group('every switch is off unless it is asked for', () {
+  group('the switch is off unless it is asked for', () {
     test('an empty environment turns nothing on', () {
       env(const <String, String>{});
-      expect(PlayerDiagnostics.verboseVlcLog, isFalse);
       expect(PlayerDiagnostics.suppressVideoSurface, isFalse);
     });
 
-    // The failure mode worth guarding: a shell that exports a variable with an
-    // empty value, or a tester who typed the name to "unset" it, must not be
-    // shipping a suppressed video surface.
+    // A shell that exports a variable with an empty value, or a tester who
+    // typed the name to "unset" it, must not be shipping a suppressed video
+    // surface.
     test('a set-but-empty or zero value is off', () {
       for (final value in const <String>['', ' ', '0', 'false', 'no', 'off']) {
-        env(<String, String>{
-          'AETHER_VLC_VERBOSE': value,
-          'AETHER_NO_VIDEO': value,
-        });
+        env(<String, String>{'AETHER_NO_VIDEO': value});
         expect(
-          PlayerDiagnostics.verboseVlcLog,
+          PlayerDiagnostics.suppressVideoSurface,
           isFalse,
           reason: '"$value" must not read as on',
         );
-        expect(PlayerDiagnostics.suppressVideoSurface, isFalse);
       }
     });
 
     test('an unrelated variable turns nothing on', () {
-      env(const <String, String>{'VLC_VERBOSE': '2', 'NO_VIDEO': '1'});
-      expect(PlayerDiagnostics.verboseVlcLog, isFalse);
+      env(const <String, String>{'NO_VIDEO': '1'});
       expect(PlayerDiagnostics.suppressVideoSurface, isFalse);
     });
   });
@@ -54,9 +48,9 @@ void main() {
   group('what a person can reasonably type is accepted', () {
     test('the four spellings of yes', () {
       for (final value in const <String>['1', 'true', 'yes', 'on']) {
-        env(<String, String>{'AETHER_VLC_VERBOSE': value});
+        env(<String, String>{'AETHER_NO_VIDEO': value});
         expect(
-          PlayerDiagnostics.verboseVlcLog,
+          PlayerDiagnostics.suppressVideoSurface,
           isTrue,
           reason: '"$value" has to read as on',
         );
@@ -67,17 +61,5 @@ void main() {
       env(const <String, String>{'AETHER_NO_VIDEO': ' TRUE '});
       expect(PlayerDiagnostics.suppressVideoSurface, isTrue);
     });
-  });
-
-  // The two are independent because the bisection depends on it: the run that
-  // suppresses the video surface is the run whose libVLC log has to be read.
-  test('the switches do not imply each other', () {
-    env(const <String, String>{'AETHER_NO_VIDEO': '1'});
-    expect(PlayerDiagnostics.suppressVideoSurface, isTrue);
-    expect(PlayerDiagnostics.verboseVlcLog, isFalse);
-
-    env(const <String, String>{'AETHER_VLC_VERBOSE': '1'});
-    expect(PlayerDiagnostics.verboseVlcLog, isTrue);
-    expect(PlayerDiagnostics.suppressVideoSurface, isFalse);
   });
 }

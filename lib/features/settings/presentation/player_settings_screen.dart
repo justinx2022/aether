@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -131,7 +130,7 @@ class PlayerSettingsScreen extends ConsumerWidget {
                     subtitle: playerSettings.lanSync
                         ? 'Auto-syncs watch progress across PC, TV & phone on home Wi-Fi'
                         : 'Disabled',
-                    isLast: !Platform.isWindows,
+                    isLast: true,
                     trailing: Switch(
                       value: playerSettings.lanSync,
                       onChanged: (val) =>
@@ -141,49 +140,6 @@ class PlayerSettingsScreen extends ConsumerWidget {
                         .read(playerSettingsProvider.notifier)
                         .setLanSync(!playerSettings.lanSync),
                   ),
-                  if (Platform.isWindows || Platform.isAndroid)
-                    SettingsTile(
-                      icon: Icons.speed_rounded,
-                      title: Platform.isWindows
-                          ? 'Windows GPU Engine (libmpv)'
-                          : 'High-Performance Engine (media_kit)',
-                      subtitle: playerSettings.useMediaKitOnWindows
-                          ? (Platform.isWindows
-                              ? 'Zero-copy Direct3D 11 hardware rendering (media_kit)'
-                              : 'Hardware accelerated MediaCodec engine with high-speed caching')
-                          : 'Standard libVLC engine',
-                      trailing: Switch(
-                        value: playerSettings.useMediaKitOnWindows,
-                        onChanged: (val) => ref
-                            .read(playerSettingsProvider.notifier)
-                            .setUseMediaKitOnWindows(val),
-                      ),
-                      onTap: () => ref
-                          .read(playerSettingsProvider.notifier)
-                          .setUseMediaKitOnWindows(
-                            !playerSettings.useMediaKitOnWindows,
-                          ),
-                    ),
-                  if (Platform.isWindows || Platform.isAndroid)
-                    SettingsTile(
-                      icon: Icons.swap_horiz_rounded,
-                      title: 'Cross-Engine Failover',
-                      subtitle: playerSettings.autoEngineFailover
-                          ? 'A stream one engine cannot play is retried on the other automatically, from where you left off'
-                          : 'Disabled - playback stops when every source fails',
-                      isLast: true,
-                      trailing: Switch(
-                        value: playerSettings.autoEngineFailover,
-                        onChanged: (val) => ref
-                            .read(playerSettingsProvider.notifier)
-                            .setAutoEngineFailover(val),
-                      ),
-                      onTap: () => ref
-                          .read(playerSettingsProvider.notifier)
-                          .setAutoEngineFailover(
-                            !playerSettings.autoEngineFailover,
-                          ),
-                    ),
                 ],
               ),
               const SizedBox(height: LayoutConstants.spacingLg),
