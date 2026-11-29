@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aether/core/domain/entity/multimedia_item.dart';
-import 'package:aether/features/player/presentation/vlc/panel/player_panel_labels.dart';
+import 'package:aether/features/player/presentation/overlays/panel/player_panel_labels.dart';
 
 /// The two derivations the panel cannot get from anywhere else: what a
 /// plugin's source string is actually saying, and what to call a track libVLC

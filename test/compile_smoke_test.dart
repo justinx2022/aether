@@ -16,7 +16,6 @@ import 'package:aether/features/details/presentation/details_screen.dart';
 import 'package:aether/features/details/presentation/tmdb_movie_details_screen.dart';
 import 'package:aether/features/details/presentation/widgets/movie_seasons_list.dart';
 import 'package:aether/features/extensions/screens/extensions_screen.dart';
-import 'package:aether/features/player/presentation/vlc/vlc_player_screen.dart';
 import 'package:aether/features/player/presentation/mediakit/mediakit_player_screen.dart';
 import 'package:aether/features/home/presentation/widgets/continue_watching_card.dart';
 import 'package:aether/features/home/presentation/widgets/continue_watching_section.dart';
@@ -29,7 +28,6 @@ void main() {
     expect(TmdbMovieDetailsScreen, isNotNull);
     expect(MovieSeasonsList, isNotNull);
     expect(ExtensionsScreen, isNotNull);
-    expect(VlcPlayerScreen, isNotNull);
     expect(MediaKitPlayerScreen, isNotNull);
     expect(ContinueWatchingCard, isNotNull);
     expect(ContinueWatchingSection, isNotNull);

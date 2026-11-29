@@ -81,9 +81,7 @@ dependencies:
   flutter_svg: ^2.2.3
   dpad: ^3.0.0
   shimmer: ^4.0.0
-  # The player engines.
-  vlc_player:
-    path: packages/vlc_player
+  # The player engine: media_kit (libmpv).
   media_kit: ^1.1.11
   media_kit_video: ^1.2.5
   media_kit_libs_windows_video: ^1.0.11

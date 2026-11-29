@@ -98,7 +98,6 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'shared_preferences_android',
     'sqflite_android',
     'url_launcher_android',
-    'vlc_player',
     'wakelock_plus',
   },
   'ios': {
@@ -130,7 +129,6 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'shared_preferences_foundation',
     'sqflite_darwin',
     'url_launcher_ios',
-    'vlc_player',
     // Transitive, from media_kit_video. `register` wires a method channel, an
     // event channel and an application/scene delegate; the KVO observation of
     // `outputVolume` starts in `onListen`, so nothing listens until Dart asks.
@@ -167,7 +165,6 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'shared_preferences_foundation',
     'sqflite_darwin',
     'url_launcher_macos',
-    'vlc_player',
     'wakelock_plus',
     'window_manager',
   },
@@ -193,7 +190,6 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'open_file_linux',
     'screen_retriever_linux',
     'url_launcher_linux',
-    'vlc_player',
     'window_manager',
     // Deliberately absent: there is no flutter_inappwebview_linux in 6.1.5, so
     // Linux has no Cloudflare bypass. If one appears here, a dependency bump
@@ -266,7 +262,6 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     // window and a COM registration in place for the session. It exists because
     // media_kit_video depends on it for the handset volume keys.
     'volume_controller',
-    'vlc_player',
     'window_manager',
   },
 };

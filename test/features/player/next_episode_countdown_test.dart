@@ -4,7 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:aether/features/player/presentation/vlc/next_episode_countdown.dart';
+import 'package:aether/features/player/presentation/overlays/next_episode_countdown.dart';
 import 'package:aether/features/player/presentation/widgets/hotstar_player_style.dart';
 import 'package:aether/features/player/presentation/widgets/player_control_components.dart';
 import 'package:aether/features/player/presentation/widgets/player_stream_widgets.dart';

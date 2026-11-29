@@ -19,8 +19,8 @@ import 'package:screen_brightness/screen_brightness.dart';
 import '../../../settings/presentation/player_settings_provider.dart';
 import '../../domain/volume_routing.dart';
 import '../system_volume.dart';
-import '../vlc/player_rail.dart';
-import '../vlc/transient_overlay.dart';
+import '../overlays/player_rail.dart';
+import '../overlays/transient_overlay.dart';
 
 /// How far a full-width horizontal swipe moves the playhead.
 const int kSwipeSeekRangeMs = 90000;

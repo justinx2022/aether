@@ -3,7 +3,7 @@ import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aether/features/player/domain/source_row_status.dart';
-import 'package:aether/features/player/presentation/vlc/player_startup_view.dart';
+import 'package:aether/features/player/presentation/overlays/player_startup_view.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 
 /// The one view the player shows from "getting links" until the first frame,

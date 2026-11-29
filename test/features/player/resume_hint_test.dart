@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:aether/features/player/presentation/vlc/resume_hint.dart';
+import 'package:aether/features/player/presentation/overlays/resume_hint.dart';
 import 'package:aether/features/player/presentation/widgets/hotstar_player_style.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 

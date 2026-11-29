@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:aether/features/player/presentation/vlc/ended_card.dart';
+import 'package:aether/features/player/presentation/overlays/ended_card.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 
 /// The card on its own, with no engine anywhere near it - which is the point

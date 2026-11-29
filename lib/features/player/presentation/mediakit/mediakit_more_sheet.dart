@@ -13,8 +13,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../../../l10n/generated/app_localizations.dart';
-import '../vlc/panel/player_panel_metrics.dart';
-import '../vlc/panel/player_panel_row.dart';
+import '../overlays/panel/player_panel_metrics.dart';
+import '../overlays/panel/player_panel_row.dart';
 import '../widgets/player_sheet_header.dart';
 
 /// The speeds a tap can land on. Not a slider: a speed is chosen, and a list

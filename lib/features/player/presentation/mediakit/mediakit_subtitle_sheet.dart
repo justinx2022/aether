@@ -18,8 +18,8 @@ import 'package:media_kit/media_kit.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../domain/side_car_subtitles.dart';
 import '../../domain/track_language.dart';
-import '../vlc/panel/player_panel_metrics.dart';
-import '../vlc/panel/player_panel_row.dart';
+import '../overlays/panel/player_panel_metrics.dart';
+import '../overlays/panel/player_panel_row.dart';
 import '../widgets/player_sheet_header.dart';
 
 /// How far one press of the delay stepper moves, and how far a held one does -
