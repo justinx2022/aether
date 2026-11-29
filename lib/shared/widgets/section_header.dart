@@ -120,7 +120,10 @@ class _SectionHeaderActionState extends State<SectionHeaderAction> {
             borderRadius: radius,
             focusColor: Colors.transparent,
             hoverColor: colors.textPrimary.withValues(alpha: 0.06),
-            child: Padding(
+            // 48 dp tall: the text is small on purpose, the target is not.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.sm,
                 vertical: AppSpace.xs,
@@ -141,6 +144,7 @@ class _SectionHeaderActionState extends State<SectionHeaderAction> {
                     Icon(widget.icon, size: 16, color: colors.textSecondary),
                 ],
               ),
+            ),
             ),
           ),
         ),
