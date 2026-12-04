@@ -203,6 +203,12 @@ class AppLocalizationsKn extends AppLocalizations {
   String get close => 'ಮುಚ್ಚಿ';
 
   @override
+  String get crashReportTitle => 'ಕಳೆದ ಬಾರಿ Aether ಅನಿರೀಕ್ಷಿತವಾಗಿ ಮುಚ್ಚಿಹೋಯಿತು';
+
+  @override
+  String get crashReportInstruction => 'ಈ ಪರದೆಯ ಫೋಟೋ ತೆಗೆದು ಕಳುಹಿಸಿ.';
+
+  @override
   String get delete => 'ಅಳಿಸಿ';
 
   @override

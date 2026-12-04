@@ -50,6 +50,8 @@
   "save": "सहेजें",
   "cancel": "रद्द करें",
   "close": "बंद करें",
+  "crashReportTitle": "Aether पिछली बार अचानक बंद हो गया था",
+  "crashReportInstruction": "इस स्क्रीन की फ़ोटो लेकर भेजें।",
   "delete": "हटाएं",
   "viewDetails": "विवरण देखें",
   "watchNow": "अभी देखें",

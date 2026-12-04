@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'package:aether/l10n/generated/app_localizations.dart';
+
 /// Exit reasons that mean the app died rather than was closed.
 const _crashReasons = {
   'CRASH (Java)',
@@ -137,12 +139,12 @@ class CrashReporter {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Aether closed unexpectedly last time'),
+          title: Text(AppLocalizations.of(ctx)!.crashReportTitle),
           content: SizedBox(
             width: 900,
             child: SingleChildScrollView(
               child: SelectableText(
-                'Take a photo of this screen and send it.\n\n$report',
+                '${AppLocalizations.of(ctx)!.crashReportInstruction}\n\n$report',
                 style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
               ),
             ),
@@ -151,7 +153,7 @@ class CrashReporter {
             TextButton(
               autofocus: true,
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Close'),
+              child: Text(AppLocalizations.of(ctx)!.close),
             ),
           ],
         ),

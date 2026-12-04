@@ -62,8 +62,8 @@
     "Benjamin Adolphi": "b.adolphi@gmail.com"
   },
   "source": {
-    "http": "https://github.com/justinx2022/aether/releases/download/vlckit-3.7.3/VLCKit-3.7.3.tar.xz",
-    "sha256": "67dbd5149b703fdfb8f96017164c8754e8e4402b89083e54b635bb1ebcfca486"
+    "http": "https://download.videolan.org/pub/cocoapods/prod/VLCKit-3.7.3-319ed2c0-79128878.tar.xz",
+    "sha256": "019afdae4e2e2d0f3ac325fac8f7ba0af25dca70b9d157df7d60db88e0be8e5d"
   },
   "osx": {
     "vendored_frameworks": "VLCKit.xcframework"

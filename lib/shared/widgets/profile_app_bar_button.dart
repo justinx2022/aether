@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/profile/profile_service.dart';
 import '../../core/profile/user_profile.dart';
 import '../../features/profile/presentation/profiles_screen.dart';
+import 'focusable_item.dart';
 
 class ProfileAppBarButton extends ConsumerWidget {
   const ProfileAppBarButton({super.key});
@@ -16,7 +17,8 @@ class ProfileAppBarButton extends ConsumerWidget {
         ? ProfileAvatars.get(active.avatarId)
         : ProfileAvatars.all.first;
 
-    return GestureDetector(
+    return FocusableItem(
+      borderRadius: BorderRadius.circular(20),
       onTap: () {
         Navigator.push(
           context,

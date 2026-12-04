@@ -62,8 +62,8 @@
     "Benjamin Adolphi": "b.adolphi@gmail.com"
   },
   "source": {
-    "http": "https://github.com/justinx2022/aether/releases/download/vlckit-3.7.3/MobileVLCKit-3.7.3.tar.xz",
-    "sha256": "592265d60369c17abbe0223da367ae6aa23cebe0ea4f9b1bb2232ca595cd25f9"
+    "http": "https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.7.3-319ed2c0-79128878.tar.xz",
+    "sha256": "0d04059906962ddc9a7bd1ebaa12e1f9ae85eb2466116a97a2f46886dd27a0a9"
   },
   "ios": {
     "vendored_frameworks": "MobileVLCKit.xcframework"

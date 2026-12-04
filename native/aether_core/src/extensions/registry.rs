@@ -87,11 +87,9 @@ impl ProviderRegistry {
             .read()
             .ok()
             .and_then(|lock| lock.get(&key).cloned())
-        {
-            if at.elapsed() < NATIVE_CACHE_TTL {
+            && at.elapsed() < NATIVE_CACHE_TTL {
                 return streams;
             }
-        }
 
         let streams = crate::extensions::extractors::extract_all_streams(req);
         if let Ok(mut lock) = self.native_cache.write() {

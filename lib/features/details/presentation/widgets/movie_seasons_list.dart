@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../core/utils/image_fallbacks.dart';
 import '../../../../shared/widgets/cards_wrapper.dart';
+import '../../../../shared/widgets/focusable_item.dart';
 import '../../../../shared/widgets/shimmer_placeholder.dart';
 import '../../../../shared/widgets/thumbnail_error_placeholder.dart';
 import '../../../../shared/widgets/desktop_scroll_wrapper.dart';
@@ -241,7 +242,8 @@ class _MovieSeasonsListState extends ConsumerState<MovieSeasonsList> {
                             .selectedSeason ==
                         seasonNum;
 
-                    return GestureDetector(
+                    return FocusableItem(
+                      borderRadius: BorderRadius.circular(12),
                       onTap: () {
                         setState(() {
                           _selectedRangeIndex = 0;

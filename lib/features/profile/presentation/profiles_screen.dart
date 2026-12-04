@@ -8,6 +8,7 @@ import '../../../core/profile/character_avatar_widget.dart';
 import '../../../core/providers/device_info_provider.dart';
 import '../../../core/theme/app_backdrop_layer.dart';
 import '../../../core/theme/design_tokens.dart';
+import '../../../shared/widgets/focusable_item.dart';
 import 'package:aether/core/diagnostics/crash_report.dart';
 
 class ProfilesScreen extends ConsumerStatefulWidget {
@@ -264,7 +265,8 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                           runSpacing: 12,
                           children: displayedAvatars.map((avatar) {
                             final isSelected = avatar.id == selectedAvatarId;
-                            return GestureDetector(
+                            return FocusableItem(
+                              borderRadius: BorderRadius.circular(40),
                               onTap: () => setModalState(() => selectedAvatarId = avatar.id),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -573,7 +575,8 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                           runSpacing: 12,
                           children: displayedAvatars.map((avatar) {
                             final isSelected = avatar.id == selectedAvatarId;
-                            return GestureDetector(
+                            return FocusableItem(
+                              borderRadius: BorderRadius.circular(40),
                               onTap: () => setModalState(() => selectedAvatarId = avatar.id),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -904,6 +907,14 @@ class _ProfileCardState extends State<_ProfileCard> {
     return FocusableActionDetector(
       onShowHoverHighlight: (val) => setState(() => _isHovered = val),
       onShowFocusHighlight: (val) => setState(() => _isHovered = val),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
       child: GestureDetector(
         onTap: widget.onTap,
         onLongPress: widget.onLongPress,
@@ -1020,6 +1031,14 @@ class _AddProfileCardState extends State<_AddProfileCard> {
     return FocusableActionDetector(
       onShowHoverHighlight: (val) => setState(() => _isHovered = val),
       onShowFocusHighlight: (val) => setState(() => _isHovered = val),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedScale(
@@ -1322,7 +1341,8 @@ class _FirstRunSetupViewState extends ConsumerState<_FirstRunSetupView> {
                           itemBuilder: (context, idx) {
                             final av = ProfileAvatars.all[idx];
                             final isSel = av.id == _selectedAvatarId;
-                            return GestureDetector(
+                            return FocusableItem(
+                              borderRadius: BorderRadius.circular(40),
                               onTap: () => setState(() => _selectedAvatarId = av.id),
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -1408,6 +1428,14 @@ class _PresetTileState extends State<_PresetTile> {
       autofocus: false,
       onShowFocusHighlight: (v) => setState(() => _isFocused = v),
       onShowHoverHighlight: (v) => setState(() => _isFocused = v),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(

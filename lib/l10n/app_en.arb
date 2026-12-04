@@ -90,6 +90,14 @@
   "save": "Save",
   "cancel": "Cancel",
   "close": "Close",
+  "crashReportTitle": "Aether closed unexpectedly last time",
+  "@crashReportTitle": {
+    "description": "Title of the dialog shown on Android after the previous run crashed."
+  },
+  "crashReportInstruction": "Take a photo of this screen and send it.",
+  "@crashReportInstruction": {
+    "description": "Asks the user to photograph the crash report shown below it."
+  },
   "delete": "Delete",
   "viewDetails": "View Details",
   "watchNow": "Watch Now",

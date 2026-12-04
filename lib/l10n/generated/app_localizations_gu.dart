@@ -201,6 +201,13 @@ class AppLocalizationsGu extends AppLocalizations {
   String get close => 'બંધ કરો';
 
   @override
+  String get crashReportTitle => 'Aether closed unexpectedly last time';
+
+  @override
+  String get crashReportInstruction =>
+      'Take a photo of this screen and send it.';
+
+  @override
   String get delete => 'કાઢી નાખો';
 
   @override

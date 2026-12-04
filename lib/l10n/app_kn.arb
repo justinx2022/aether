@@ -50,6 +50,8 @@
   "save": "ಉಳಿಸಿ",
   "cancel": "ರದ್ದುಮಾಡಿ",
   "close": "ಮುಚ್ಚಿ",
+  "crashReportTitle": "ಕಳೆದ ಬಾರಿ Aether ಅನಿರೀಕ್ಷಿತವಾಗಿ ಮುಚ್ಚಿಹೋಯಿತು",
+  "crashReportInstruction": "ಈ ಪರದೆಯ ಫೋಟೋ ತೆಗೆದು ಕಳುಹಿಸಿ.",
   "delete": "ಅಳಿಸಿ",
   "viewDetails": "ವಿವರಗಳನ್ನು ವೀಕ್ಷಿಸಿ",
   "watchNow": "ಈಗ ವೀಕ್ಷಿಸಿ",

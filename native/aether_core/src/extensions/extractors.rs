@@ -170,7 +170,7 @@ fn extract_vidzee_server(req: &StreamResolutionRequest, server: &str) -> Vec<Str
 /// Payload layout: base64url(raw) where raw = 12-byte IV || ciphertext || tag.
 pub fn decrypt_vidrock_url(enc: &str) -> Option<String> {
     let mut b64 = enc.replace('-', "+").replace('_', "/");
-    while b64.len() % 4 != 0 {
+    while !b64.len().is_multiple_of(4) {
         b64.push('=');
     }
     let raw = BASE64_STANDARD.decode(b64.as_bytes()).ok()?;
@@ -191,7 +191,7 @@ pub fn decrypt_vidrock_url(enc: &str) -> Option<String> {
 }
 
 fn decode_hex(s: &str) -> Option<Vec<u8>> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return None;
     }
     (0..s.len())
@@ -299,11 +299,10 @@ fn extract_vixsrc(req: &StreamResolutionRequest) -> Vec<StreamSource> {
     if let Some(tmdb) = req.tmdb_id {
         ids.push(tmdb.to_string());
     }
-    if let Some(imdb) = &req.imdb_id {
-        if !ids.iter().any(|i| i == imdb) {
+    if let Some(imdb) = &req.imdb_id
+        && !ids.iter().any(|i| i == imdb) {
             ids.push(imdb.clone());
         }
-    }
     if ids.is_empty() {
         return Vec::new();
     }
@@ -374,11 +373,10 @@ fn extract_vidapi(req: &StreamResolutionRequest) -> Vec<StreamSource> {
         .tmdb_id
         .map(|t| t.to_string())
         .or_else(|| req.imdb_id.clone());
-    if let Some(imdb) = &req.imdb_id {
-        if id_param.is_none() {
+    if let Some(imdb) = &req.imdb_id
+        && id_param.is_none() {
             id_param = Some(format!("imdb={imdb}"));
         }
-    }
     let Some(id_param) = id_param else {
         return Vec::new();
     };

@@ -549,6 +549,18 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get close;
 
+  /// Title of the dialog shown on Android after the previous run crashed.
+  ///
+  /// In en, this message translates to:
+  /// **'Aether closed unexpectedly last time'**
+  String get crashReportTitle;
+
+  /// Asks the user to photograph the crash report shown below it.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo of this screen and send it.'**
+  String get crashReportInstruction;
+
   /// No description provided for @delete.
   ///
   /// In en, this message translates to:

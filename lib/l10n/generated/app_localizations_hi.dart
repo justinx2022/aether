@@ -202,6 +202,12 @@ class AppLocalizationsHi extends AppLocalizations {
   String get close => 'बंद करें';
 
   @override
+  String get crashReportTitle => 'Aether पिछली बार अचानक बंद हो गया था';
+
+  @override
+  String get crashReportInstruction => 'इस स्क्रीन की फ़ोटो लेकर भेजें।';
+
+  @override
   String get delete => 'हटाएं';
 
   @override

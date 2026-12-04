@@ -202,6 +202,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get close => 'إغلاق';
 
   @override
+  String get crashReportTitle => 'Aether closed unexpectedly last time';
+
+  @override
+  String get crashReportInstruction =>
+      'Take a photo of this screen and send it.';
+
+  @override
   String get delete => 'حذف';
 
   @override
