@@ -196,6 +196,13 @@ jobs:
             fi
           done
 
+          # One APK for every Android TV, same as android_build.yml: 32-bit
+          # ARM runs on both the 32-bit TVs (most TCL, Hisense, Fire TV) and
+          # the 64-bit ones.
+          if [ -f "../../../../aether-android-armeabi-v7a-${VERSION}.apk" ]; then
+            cp "../../../../aether-android-armeabi-v7a-${VERSION}.apk" "../../../../aether-android-tv-${VERSION}.apk"
+          fi
+
       - name: Upload Release Assets
         uses: ncipollo/release-action@v1
         with:
