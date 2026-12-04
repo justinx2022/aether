@@ -18,6 +18,7 @@ class MainActivity : FlutterActivity() {
     private val CHANNEL = "dev.justin.aether.player/pip"
     private val TV_CHANNEL = "dev.justin.aether/tv_channel"
     private val PLAYER_CHANNEL = "dev.justin.aether/external_player"
+    private val CRASH_CHANNEL = "dev.justin.aether/crash_report"
 
     private var isPlaying = false
 
@@ -113,6 +114,18 @@ class MainActivity : FlutterActivity() {
                         TvChannelUtils.deleteStoredPrograms(this)
                         runOnUiThread { result.success(null) }
                     }.start()
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // Why the last run ended, for the on-screen crash report.
+        MethodChannel(messenger, CRASH_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "lastExit" -> result.success(CrashReport.lastExit(this))
+                "clearJavaCrash" -> {
+                    CrashReport.clearJavaCrash(this)
+                    result.success(null)
                 }
                 else -> result.notImplemented()
             }
@@ -217,6 +230,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        CrashReport.installJavaCrashRecorder(this)
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val filter = android.content.IntentFilter(ACTION_MEDIA_CONTROL)

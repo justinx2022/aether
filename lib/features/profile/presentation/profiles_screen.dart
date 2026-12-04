@@ -8,6 +8,7 @@ import '../../../core/profile/character_avatar_widget.dart';
 import '../../../core/providers/device_info_provider.dart';
 import '../../../core/theme/app_backdrop_layer.dart';
 import '../../../core/theme/design_tokens.dart';
+import 'package:aether/core/diagnostics/crash_report.dart';
 
 class ProfilesScreen extends ConsumerStatefulWidget {
   final bool isSwitching;
@@ -43,6 +44,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
       return;
     }
 
+    StartupTrail.instance.step('profile selected');
     ref.read(profileControllerProvider.notifier).selectProfile(profile);
     if (widget.isSwitching && context.canPop()) {
       context.pop();

@@ -56,6 +56,7 @@ import 'features/settings/presentation/general_settings_provider.dart';
 import 'shared/widgets/no_scrollbar_behavior.dart';
 import 'features/settings/presentation/full_screen_mode_provider.dart';
 import 'core/performance/image_cache_budget.dart';
+import 'core/diagnostics/crash_report.dart';
 export 'shared/widgets/custom_title_bar.dart';
 export 'core/widgets/launch_error_app.dart';
 
@@ -67,6 +68,11 @@ void main() async {
   installGlobalErrorHandlers();
 
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Android: record which startup step is running, so a crash on a device
+  // with no logcat access can be traced on the next launch.
+  await StartupTrail.instance.init();
+  StartupTrail.instance.step('main');
 
   // Cap Flutter's image cache. Default is 1000 entries / 100 MB which is too
   // generous for low-RAM TVs and even most phones — decoded TMDB posters fill
@@ -88,6 +94,7 @@ void main() async {
 
   // Initialize media_kit engine (libmpv) on Windows and Android
   if (Platform.isWindows || Platform.isAndroid) {
+    StartupTrail.instance.step('media_kit init');
     MediaKit.ensureInitialized();
   }
 
@@ -123,6 +130,7 @@ void main() async {
   // because requests before it resolves use the pubspec fallback version.
   unawaited(OpenSubtitlesProvider.loadAppVersion());
 
+  StartupTrail.instance.step('runApp');
   // ignore: riverpod_lint/missing_provider_scope
   runApp(const AppRoot());
 }
@@ -260,13 +268,25 @@ class _MyAppState extends ConsumerState<MyApp> with WindowListener {
     // which needs the scope this widget sits inside.
     ref.read(fullScreenModeProvider.notifier).initialize();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final trail = StartupTrail.instance;
+      trail.step('first frame');
+      unawaited(CrashReporter.showIfCrashed(rootNavigatorKey));
+      trail.step('downloads init');
       ref.read(downloadServiceProvider).init();
+      trail.step('jc2 start');
       final jc2Sidecar = ref.read(jc2SidecarServiceProvider);
       _jc2Sidecar = jc2Sidecar;
       unawaited(jc2Sidecar.ensureStarted());
-      unawaited(_loadInstalledExtensions());
+      trail.step('extensions load');
+      unawaited(
+        _loadInstalledExtensions().whenComplete(
+          () => trail.step('extensions loaded'),
+        ),
+      );
+      trail.step('update check');
       _checkAppUpdates();
       unawaited(_checkExtensionsUpdates());
+      trail.step('startup tasks queued');
     });
   }
 

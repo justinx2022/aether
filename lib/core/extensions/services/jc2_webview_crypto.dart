@@ -7,6 +7,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../../network/cloudflare_bypass.dart';
 import 'jc2_wing_core.dart';
+import 'package:aether/core/diagnostics/crash_report.dart';
 
 /// [Jc2Crypto] on a hidden WebView.
 ///
@@ -46,7 +47,9 @@ class Jc2WebViewCrypto implements Jc2Crypto {
       onConsoleMessage: (_, _) {},
     );
     _view = view;
+    StartupTrail.instance.step('jc2 webview starting');
     await view.run().timeout(const Duration(seconds: 20));
+    StartupTrail.instance.step('jc2 webview running');
     await loaded.future.timeout(const Duration(seconds: 20));
     final result = await _call('return await jc2Init(w);', {
       'w': base64Encode(wasm),

@@ -101,12 +101,18 @@ class Jc2SidecarService {
       }
       _inApp = server;
       _activePort = port;
-      // Load the module now, so the first title does not pay for it.
-      unawaited(
-        crypto.ensureReady().catchError((Object e) {
-          if (kDebugMode) debugPrint('[jc2-inapp] WebView failed: $e');
-        }),
-      );
+      // On a PC without Node, load the module now so the first title does
+      // not pay for it. Never on Android or iOS: the hidden WebView is a
+      // whole browser process, and starting one seconds after launch on a
+      // low-memory TV can get the app killed. There it starts the first
+      // time a JC2 title is resolved.
+      if (!Platform.isAndroid && !Platform.isIOS) {
+        unawaited(
+          crypto.ensureReady().catchError((Object e) {
+            if (kDebugMode) debugPrint('[jc2-inapp] WebView failed: $e');
+          }),
+        );
+      }
     } catch (e) {
       if (kDebugMode) debugPrint('[jc2-inapp] failed to start: $e');
     }
