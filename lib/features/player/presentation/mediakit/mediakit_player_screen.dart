@@ -37,8 +37,6 @@ import '../../domain/episode_navigator.dart';
 import '../../domain/engine_failover.dart';
 import '../../domain/hls_video_length.dart';
 import '../../domain/startup_clock.dart';
-import '../../domain/frame_rate_match.dart';
-import 'package:flutter_displaymode/flutter_displaymode.dart';
 import '../../domain/network_buffer.dart';
 import '../../domain/playback_progress.dart';
 import '../../domain/playback_tracker.dart';
@@ -1462,17 +1460,16 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       'attempt=$_attemptIndex since-open=${elapsed?.inMilliseconds}ms',
     );
     _recordProviderHealth(success: true, responseTime: elapsed);
-    unawaited(_reportDecoderAndMatchFrameRate(_openToken));
+    unawaited(_reportDecoder(_openToken));
   }
 
-  /// The display mode the television was in before playback switched it, to
-  /// put back when the player closes. Null when nothing was switched.
-  DisplayMode? _modeBeforeMatch;
-
   /// Writes which decoder is really in use to the log - the one fact that
-  /// tells a smooth TV box from one quietly decoding in software - and, on a
-  /// television, switches the panel to the video's frame rate.
-  Future<void> _reportDecoderAndMatchFrameRate(int token) async {
+  /// tells a smooth TV box from one quietly decoding in software.
+  ///
+  /// The player never changes the television's display mode: on a TV that is
+  /// a full mode switch (the set blanks and resyncs), which is worse than the
+  /// judder it would fix.
+  Future<void> _reportDecoder(int token) async {
     final native = _native;
     if (native == null) return;
     Future<String> read(String key) async {
@@ -1492,35 +1489,6 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       'hwdec=${hwdec.isEmpty ? 'no (software)' : hwdec} codec=$codec '
           'fps=$fpsText',
     );
-    if (!_isTv || !Platform.isAndroid) return;
-    final fps = double.tryParse(fpsText);
-    if (fps == null) return;
-    try {
-      final active = await FlutterDisplayMode.active;
-      final supported = await FlutterDisplayMode.supported;
-      DisplayModeOption option(DisplayMode m) => DisplayModeOption(
-        id: m.id,
-        width: m.width,
-        height: m.height,
-        refreshRate: m.refreshRate,
-      );
-      final pick = pickDisplayModeFor(
-        fps: fps,
-        current: option(active),
-        modes: [for (final m in supported) option(m)],
-      );
-      if (pick == null || _disposed || token != _openToken) return;
-      final target = supported.firstWhere((m) => m.id == pick.id);
-      _modeBeforeMatch ??= active;
-      await FlutterDisplayMode.setPreferredMode(target);
-      _trace?.lap(
-        'display-mode',
-        '${active.refreshRate.toStringAsFixed(2)}Hz -> '
-            '${target.refreshRate.toStringAsFixed(2)}Hz for ${fps}fps',
-      );
-    } catch (e) {
-      _trace?.warn('display-mode', 'not switched: ${e.runtimeType}');
-    }
   }
 
   /// An HLS source whose video decodes as a still-image codec is a stream
@@ -3528,13 +3496,6 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _sleepTimer?.cancel();
     _unlockButtonTimer?.cancel();
     _seekStallTimer?.cancel();
-    // Put the television back in the mode it was in before playback.
-    final modeBefore = _modeBeforeMatch;
-    if (modeBefore != null) {
-      unawaited(
-        FlutterDisplayMode.setPreferredMode(modeBefore).catchError((Object _) {}),
-      );
-    }
     _errorRecoveryTimer?.cancel();
     _trackSwitchWatchdog?.cancel();
     _startupWatchdog?.cancel();

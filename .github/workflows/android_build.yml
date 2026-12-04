@@ -118,6 +118,12 @@ jobs:
             fi
           done
           cd ../../../../release-apks
+          # One APK for every Android TV. 32-bit ARM code runs on both the
+          # 32-bit TVs (most TCL, Hisense, Fire TV) and the 64-bit ones, so
+          # nobody has to work out which their set is.
+          if [ -f "aether-android-armeabi-v7a.apk" ]; then
+            cp "aether-android-armeabi-v7a.apk" "aether-android-tv.apk"
+          fi
           ls -lh
           sha256sum *.apk | tee SHA256SUMS
 
@@ -135,7 +141,8 @@ jobs:
             ### Aether Android Release
 
             **Recommended Download:**
-            - **`aether-android-arm64-v8a.apk` (~45 MB)**: Optimized for all modern Android phones, tablets, and Google TV devices.
+            - **`aether-android-tv.apk` (~50 MB)**: For every Android TV, Google TV and Fire TV.
+            - **`aether-android-arm64-v8a.apk` (~45 MB)**: Optimized for all modern Android phones and tablets.
             - **`aether-android-armeabi-v7a.apk` (~40 MB)**: For older 32-bit Android devices and Fire TV sticks.
             - **`aether-android-universal.apk`**: All-in-one fallback containing all architectures.
           allowUpdates: true

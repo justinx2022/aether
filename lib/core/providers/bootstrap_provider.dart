@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:flutter_displaymode/flutter_displaymode.dart';
+import 'package:aether/core/performance/display_mode_policy.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/tmdb_config.dart';
@@ -76,10 +76,8 @@ class Bootstrap extends _$Bootstrap {
         DohService.instance.init().then(
           (_) => talker.info('Bootstrap: DoH initialized'),
         ),
-        if (Platform.isAndroid)
-          FlutterDisplayMode.setHighRefreshRate().catchError((Object e) {
-            talker.error('Bootstrap: Error setting high refresh rate', e);
-          }),
+        // Phones only: on a TV this is a display-mode switch mid-launch.
+        requestHighRefreshRateUnlessTv(),
         // Desktop only, and it swallows its own failures — see the function.
         quietDesktopBrightness(),
       ]);

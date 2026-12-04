@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter/material.dart';
 
 import 'features/player/presentation/player_debug_flags.dart'
@@ -42,6 +41,7 @@ import 'features/player/data/subtitle_providers.dart';
 
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/performance/display_mode_policy.dart';
 
 import 'core/providers/locale_provider.dart';
 import 'core/network/cloudflare_bypass.dart';
@@ -156,13 +156,8 @@ class _AppRootState extends State<AppRoot> {
       // Refresh-rate handoff is a platform round trip the first frame does not
       // depend on. Off the launch path, the launch screen is up that much
       // sooner and the switch happens behind it.
-      if (Platform.isAndroid) {
-        unawaited(
-          FlutterDisplayMode.setHighRefreshRate().catchError((Object e) {
-            if (kDebugMode) debugPrint("Error setting high refresh rate: $e");
-          }),
-        );
-      }
+      // Phones only: on a TV this is a display-mode switch mid-launch.
+      unawaited(requestHighRefreshRateUnlessTv());
       unawaited(LanSyncService.instance.start(_storageService));
 
       if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
