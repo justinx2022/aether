@@ -78,10 +78,13 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
-        <!-- Explicitly enable Impeller -->
+        <!-- Impeller DISABLED: TCL/Android TV chipsets (MediaTek/Amlogic, older
+             Mali GPUs) crash on Impeller's Vulkan backend — the app died on the
+             avatar setup screen (heavy CustomPaint + blurred shadows) with no
+             user input. Skia is the stable fallback. -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="true"
+            android:value="false"
             tools:replace="android:value" />
 
     </application>
