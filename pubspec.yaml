@@ -1,4 +1,4 @@
-﻿name: aether
+name: aether
 description: "Next-Generation Universal Media Experience. Limitless. Unmetered. Celestial."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -127,10 +127,10 @@ dependency_overrides:
   image: 4.5.4
   # Keeps the upstream screen_brightness_windows out of the Windows build.
   #
-  # That plugin drives DDC/CI (IÂ²C over the display link) to read and write the
+  # That plugin drives DDC/CI (I²C over the display link) to read and write the
   # monitor's own brightness: once from its constructor at registration, and
-  # again on every WM_DESTROY/WM_CLOSE, which â€” unlike its WM_SIZE and
-  # WM_ACTIVATEAPP paths â€” is NOT gated by `is_auto_reset_`, so
+  # again on every WM_DESTROY/WM_CLOSE, which — unlike its WM_SIZE and
+  # WM_ACTIVATEAPP paths — is NOT gated by `is_auto_reset_`, so
   # `setAutoReset(false)` cannot switch it off. That close-time write is the
   # "Aether resets my screen brightness on Windows" users reported. It also
   # leaks a PHYSICAL_MONITOR handle per failed probe.
