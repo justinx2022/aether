@@ -1,12 +1,17 @@
 /// Compile-time switches for diagnosing player rendering on a real machine.
 ///
-/// Both are `--dart-define` flags, so a build carries none of them unless
+/// All three are `--dart-define` flags, so a build carries none of them unless
 /// asked, and none of them can be reached from settings.
+///
+///   flutter run --dart-define=PLAYER_PLATFORM_VIEW=true
+///       Renders video through the platform view - AppKitView / UiKitView /
+///       AndroidView - instead of a Flutter texture. The escape hatch for an
+///       A/B if a texture path ever looks wrong on a device.
 ///
 ///   flutter run -d macos --dart-define=PLAYER_DEBUG_COLORS=true
 ///       Paints the surface below the video magenta and the player widget's
 ///       own backdrop lime. A flash of either colour is Flutter letting
-///       something underneath through; a flash that stays black is the video
+///       something underneath through; a flash that stays black is the VLC
 ///       view itself going blank, a different bug in a different layer.
 ///
 ///   flutter run -d macos --dart-define=PLAYER_REPAINT_RAINBOW=true
@@ -20,11 +25,23 @@ library;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:vlc_player/vlc_player.dart';
 
+const bool kPlayerDebugPlatformView = bool.fromEnvironment(
+  'PLAYER_PLATFORM_VIEW',
+);
 const bool kPlayerDebugColors = bool.fromEnvironment('PLAYER_DEBUG_COLORS');
 const bool kPlayerRepaintRainbow = bool.fromEnvironment(
   'PLAYER_REPAINT_RAINBOW',
 );
+
+VlcDarwinRenderer get playerDarwinRenderer => kPlayerDebugPlatformView
+    ? VlcDarwinRenderer.platformView
+    : VlcPlayerConfig.defaultDarwinRenderer;
+
+VlcAndroidRenderer get playerAndroidRenderer => kPlayerDebugPlatformView
+    ? VlcAndroidRenderer.platformView
+    : VlcPlayerConfig.defaultAndroidRenderer;
 
 Color get playerScaffoldColor =>
     kPlayerDebugColors ? const Color(0xFFFF00FF) : Colors.black;
@@ -36,6 +53,12 @@ Color get playerBackdropColor =>
 ///
 /// Every switch here is off unless its variable is set, so a normal launch
 /// behaves exactly as it did.
+///
+///   AETHER_VLC_VERBOSE=1
+///       Raises libVLC from `--quiet` to `--verbose=2`. libVLC writes its own
+///       log to stderr - no log callback is installed anywhere in the plugin -
+///       so this turns a silent run into a transcript of demux, decoder and
+///       video-output negotiation.
 ///
 ///   AETHER_NO_VIDEO=1
 ///       Keeps the whole engine - creation, media, audio, controls, position -
@@ -64,6 +87,9 @@ abstract final class PlayerDiagnostics {
         '1' || 'true' || 'yes' || 'on' => true,
         _ => false,
       };
+
+  /// Whether libVLC should log at `--verbose=2` instead of `--quiet`.
+  static bool get verboseVlcLog => _isOn('AETHER_VLC_VERBOSE');
 
   static bool get suppressVideoSurface => _isOn('AETHER_NO_VIDEO');
 }

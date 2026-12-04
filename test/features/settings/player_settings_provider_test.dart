@@ -151,18 +151,20 @@ void main() {
     expect(defaults.subtitleSize, 22.0);
     expect(defaults.subtitleColor, 0xFFFFFFFF);
     expect(defaults.subtitleBackgroundColor, 0x00000000);
-    expect(defaults.subtitleBackgroundOpacity, 0.5);
+    // Transparent floating subtitles by default; the loader migrates the old
+    // 0.5 default to 0.0 as well.
+    expect(defaults.subtitleBackgroundOpacity, 0.0);
 
     final PlayerSettings styled = defaults.copyWith(
       subtitleSize: 30.0,
       subtitleColor: 0xFFFFEB3B,
       subtitleBackgroundColor: 0xFF303030,
-      subtitleBackgroundOpacity: 0.0,
+      subtitleBackgroundOpacity: 0.75,
     );
     expect(styled.subtitleSize, 30.0);
     expect(styled.subtitleColor, 0xFFFFEB3B);
     expect(styled.subtitleBackgroundColor, 0xFF303030);
-    expect(styled.subtitleBackgroundOpacity, 0.0);
+    expect(styled.subtitleBackgroundOpacity, 0.75);
     expect(styled.wifiQuality, kDefaultWifiQuality);
   });
 

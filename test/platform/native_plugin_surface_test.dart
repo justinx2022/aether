@@ -70,6 +70,11 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'flutter_js_ng',
     'flutter_secure_storage',
     'flutter_torrent_server',
+    // Subtitle auto-translate (ML Kit on-device translation). Registration
+    // only opens a method channel - no work at startup, no manifest entries;
+    // nothing runs until the player asks for a translation.
+    'google_mlkit_commons',
+    'google_mlkit_translation',
     'integration_test',
     'jni',
     'jni_flutter',
@@ -98,6 +103,7 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'shared_preferences_android',
     'sqflite_android',
     'url_launcher_android',
+    'vlc_player',
     'wakelock_plus',
   },
   'ios': {
@@ -109,6 +115,11 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'flutter_js_ng',
     'flutter_secure_storage_darwin',
     'flutter_torrent_server',
+    // Subtitle auto-translate (ML Kit on-device translation). Registration
+    // only opens a method channel - no work at startup, no manifest entries;
+    // nothing runs until the player asks for a translation.
+    'google_mlkit_commons',
+    'google_mlkit_translation',
     'integration_test',
     // See the android note: a channel, a texture registry and a
     // VideoOutputManager. On iOS the manager's textures are created per video
@@ -129,6 +140,7 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'shared_preferences_foundation',
     'sqflite_darwin',
     'url_launcher_ios',
+    'vlc_player',
     // Transitive, from media_kit_video. `register` wires a method channel, an
     // event channel and an application/scene delegate; the KVO observation of
     // `outputVolume` starts in `onListen`, so nothing listens until Dart asks.
@@ -165,6 +177,7 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'shared_preferences_foundation',
     'sqflite_darwin',
     'url_launcher_macos',
+    'vlc_player',
     'wakelock_plus',
     'window_manager',
   },
@@ -190,6 +203,7 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     'open_file_linux',
     'screen_retriever_linux',
     'url_launcher_linux',
+    'vlc_player',
     'window_manager',
     // Deliberately absent: there is no flutter_inappwebview_linux in 6.1.5, so
     // Linux has no Cloudflare bypass. If one appears here, a dependency bump
@@ -262,6 +276,7 @@ const Map<String, Set<String>> _expected = <String, Set<String>>{
     // window and a COM registration in place for the session. It exists because
     // media_kit_video depends on it for the handset volume keys.
     'volume_controller',
+    'vlc_player',
     'window_manager',
   },
 };

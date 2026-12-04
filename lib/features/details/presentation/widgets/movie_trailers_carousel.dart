@@ -7,6 +7,7 @@ import '../../../../shared/widgets/cards_wrapper.dart';
 import '../../../../shared/widgets/desktop_scroll_wrapper.dart';
 import '../../../../core/utils/responsive_breakpoints.dart';
 import '../../../../core/models/tmdb_details.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class MovieTrailersCarousel extends StatefulWidget {
   final List<TmdbVideo> trailers;
@@ -207,6 +208,7 @@ class _MovieTrailersCarouselState extends State<MovieTrailersCarousel> {
             fit: StackFit.expand,
             children: [
               CachedNetworkImage(
+                memCacheWidth: decodePx(context, 320),
                 imageUrl: thumbUrl,
                 fit: BoxFit.cover,
                 // /0.jpg is 480 px native; let CNI decode at source.

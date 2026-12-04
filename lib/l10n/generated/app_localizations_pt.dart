@@ -213,6 +213,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get moreInfo => 'More Info';
 
   @override
+  String get myList => 'My List';
+
+  @override
+  String get top10Trending => 'Top 10 Trending';
+
+  @override
   String get clearAll => 'Limpar Tudo';
 
   @override
@@ -1602,6 +1608,62 @@ class AppLocalizationsPt extends AppLocalizations {
   String playerTrackNumber(int id) {
     return 'Track $id';
   }
+
+  @override
+  String get subtitleAutoTranslate => 'Auto-translate';
+
+  @override
+  String get subtitleTranslateTo => 'Translate subtitles to';
+
+  @override
+  String get subtitleTranslateNeedsTrack =>
+      'Turn on a subtitle to translate it';
+
+  @override
+  String get subtitleTranslatePreparing => 'Getting the language ready…';
+
+  @override
+  String get subtitleTranslatingOnDevice => 'Translated on this device';
+
+  @override
+  String get subtitleTranslatingOnline =>
+      'Translated online by Google Translate';
+
+  @override
+  String get subtitleTranslateOnDeviceNote =>
+      'Subtitles are translated on this device. The first time you pick a language, its model (about 30 MB) is downloaded. If this can\'t be done here, the subtitle text is sent to Google Translate instead.';
+
+  @override
+  String get subtitleTranslateOnlineNote =>
+      'Subtitle text is sent to Google Translate to be translated, so this needs an internet connection.';
+
+  @override
+  String get subtitleTranslateEmbeddedNote =>
+      'This subtitle is inside the video, so each line is translated as it appears and may show in its own language for a moment first.';
+
+  @override
+  String get subtitleTranslateErrorDevice =>
+      'Translation isn\'t available on this device';
+
+  @override
+  String get subtitleTranslateErrorLanguage =>
+      'Can\'t translate between these languages';
+
+  @override
+  String get subtitleTranslateErrorUnknownSource =>
+      'This subtitle\'s language is unknown';
+
+  @override
+  String get subtitleTranslateErrorOffline =>
+      'Couldn\'t connect - check your internet and try again';
+
+  @override
+  String get subtitleTranslateErrorBusy =>
+      'The translation service is busy - try again later';
+
+  @override
+  String get subtitleTranslateErrorFailed =>
+      'Translation failed - pick the language again to retry';
 
   @override
   String get subtitleDelay => 'Subtitle delay';

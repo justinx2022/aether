@@ -13,14 +13,16 @@ library;
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart';
+import '../../domain/playback_backend.dart';
 
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../domain/side_car_subtitles.dart';
 import '../../domain/track_language.dart';
 import '../overlays/panel/player_panel_metrics.dart';
 import '../overlays/panel/player_panel_row.dart';
+import '../subtitle_auto_translate.dart';
 import '../widgets/player_sheet_header.dart';
+import 'subtitle_translate_sheet.dart';
 
 /// How far one press of the delay stepper moves, and how far a held one does -
 /// the panel's own steps, so the two players correct a badly muxed file alike.
@@ -54,7 +56,7 @@ String _fileLabel(SideCarTrack file, int index, AppLocalizations l10n) {
 /// A track inside the video's row: its title, else its language, else the
 /// engine's number for it - the same naming the side panel uses.
 String _trackLabel(
-  SubtitleTrack track,
+  BackendTrack track,
   int index,
   AppLocalizations l10n,
 ) {
@@ -81,8 +83,10 @@ class MediaKitSubtitleSheet extends StatelessWidget {
     required this.onEmbedded,
     required this.onSideCar,
     required this.onDelay,
-    required this.onLoadFile,
+    this.onLoadFile,
     required this.onSearch,
+    this.autoTranslate,
+    this.onAutoTranslate,
     super.key,
   });
 
@@ -95,7 +99,7 @@ class MediaKitSubtitleSheet extends StatelessWidget {
   final ValueListenable<Duration> delay;
 
   /// The tracks inside the video, as media_kit lists them.
-  final ValueListenable<List<SubtitleTrack>> embeddedTracks;
+  final ValueListenable<List<BackendTrack>> embeddedTracks;
 
   /// The track inside the video that is on, or null.
   final ValueListenable<String?> activeEmbeddedId;
@@ -105,11 +109,18 @@ class MediaKitSubtitleSheet extends StatelessWidget {
   final bool isTv;
 
   final VoidCallback onOff;
-  final ValueChanged<SubtitleTrack> onEmbedded;
+  final ValueChanged<BackendTrack> onEmbedded;
   final ValueChanged<SideCarTrack> onSideCar;
   final ValueChanged<Duration> onDelay;
-  final VoidCallback onLoadFile;
+  /// Opens a file picker; null hides the row (a television has nowhere to
+  /// pick a file from - online search is offered instead).
+  final VoidCallback? onLoadFile;
   final VoidCallback onSearch;
+
+  /// Auto-translate, where the player offers it, and what opens its language
+  /// list.
+  final SubtitleAutoTranslate? autoTranslate;
+  final VoidCallback? onAutoTranslate;
 
   /// Every source the sheet reads, as one, so one list rebuild follows any of
   /// them: a file finishing its fetch, a track appearing, the delay moving.
@@ -118,6 +129,7 @@ class MediaKitSubtitleSheet extends StatelessWidget {
     delay,
     embeddedTracks,
     activeEmbeddedId,
+    ?autoTranslate,
   ]);
 
   @override
@@ -193,16 +205,31 @@ class MediaKitSubtitleSheet extends StatelessWidget {
           ),
       ],
       PanelSubheader(title: l10n.subtitleOptions),
-      PanelRow(
-        label: l10n.loadSubtitleFile,
-        icon: Icons.file_open_outlined,
-        onTap: onLoadFile,
-      ),
+      if (onLoadFile != null)
+        PanelRow(
+          label: l10n.loadSubtitleFile,
+          icon: Icons.file_open_outlined,
+          onTap: onLoadFile!,
+        ),
       PanelRow(
         label: l10n.searchSubtitlesOnline,
         icon: Icons.search_rounded,
         onTap: onSearch,
       ),
+      if ((autoTranslate, onAutoTranslate) case (
+        final translate?,
+        final open?,
+      ))
+        PanelRow(
+          label: l10n.subtitleAutoTranslate,
+          icon: Icons.translate_rounded,
+          badges: [
+            if (translate.target case final code?)
+              languageNameForCode(code) ?? code.toUpperCase(),
+          ],
+          detail: subtitleTranslateStatus(translate, l10n),
+          onTap: open,
+        ),
       PanelStepperRow(
         label: l10n.subtitleDelay,
         value: _delayLabel(delay.value),

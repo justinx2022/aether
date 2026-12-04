@@ -7,6 +7,8 @@ import '../../../core/utils/layout_constants.dart';
 import '../../../core/extensions/models/extension_plugin.dart';
 import '../../../core/extensions/models/extension_repository.dart';
 import '../../../core/extensions/extension_manager.dart';
+import '../../../core/storage/extension_repository.dart'
+    hide ExtensionRepository;
 import '../providers/extensions_controller.dart';
 import 'plugin_settings_dialog.dart';
 import '../../../shared/widgets/cards_wrapper.dart';
@@ -1049,6 +1051,15 @@ class _PluginTileState extends ConsumerState<_PluginTile> {
       widget.plugin.packageName,
     );
 
+    // Per-plugin master switch: when off, the plugin's providers are not
+    // loaded. Defaults to enabled.
+    final isEnabled = ref
+            .read(extensionRepositoryProvider)
+            .getExtensionData(
+              '${widget.plugin.packageName}:_plugin_enabled',
+            ) !=
+        'false';
+
     final tile = ListTile(
       leading: Container(
         width: 44,
@@ -1157,6 +1168,30 @@ class _PluginTileState extends ConsumerState<_PluginTile> {
                             _settingsFocusNode.requestFocus();
                           }
                         },
+                      );
+                    },
+                  ),
+
+                if (isInstalled)
+                  Switch(
+                    value: isEnabled,
+                    onChanged: (value) async {
+                      await ref
+                          .read(extensionRepositoryProvider)
+                          .setExtensionData(
+                            '${widget.plugin.packageName}:_plugin_enabled',
+                            value ? 'true' : 'false',
+                          );
+                      setState(() {});
+                      // ExtensionsSyncBridge only fires on installedPlugins
+                      // changes, so sync directly to load/unload the provider.
+                      final latest = ref
+                          .read(extensionsControllerProvider)
+                          .installedPlugins;
+                      unawaited(
+                        ref
+                            .read(extensionManagerProvider.notifier)
+                            .syncFromPlugins(latest),
                       );
                     },
                   ),

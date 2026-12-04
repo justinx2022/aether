@@ -36,6 +36,8 @@ import 'core/widgets/app_error_boundary.dart';
 import 'core/services/download_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/lan_sync_service.dart';
+import 'core/extensions/providers.dart';
+import 'core/extensions/services/jc2_sidecar_service.dart';
 import 'features/player/data/subtitle_providers.dart';
 
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -53,6 +55,7 @@ import 'core/widgets/m3_toast_overlay.dart';
 import 'features/settings/presentation/general_settings_provider.dart';
 import 'shared/widgets/no_scrollbar_behavior.dart';
 import 'features/settings/presentation/full_screen_mode_provider.dart';
+import 'core/performance/image_cache_budget.dart';
 export 'shared/widgets/custom_title_bar.dart';
 export 'core/widgets/launch_error_app.dart';
 
@@ -246,6 +249,10 @@ class MyApp extends ConsumerStatefulWidget {
 }
 
 class _MyAppState extends ConsumerState<MyApp> with WindowListener {
+  /// The JC2 helper this app started, held so [dispose] can stop it: by
+  /// then `ref` is already torn down and must not be read.
+  Jc2SidecarService? _jc2Sidecar;
+
   @override
   void initState() {
     super.initState();
@@ -259,6 +266,9 @@ class _MyAppState extends ConsumerState<MyApp> with WindowListener {
     ref.read(fullScreenModeProvider.notifier).initialize();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(downloadServiceProvider).init();
+      final jc2Sidecar = ref.read(jc2SidecarServiceProvider);
+      _jc2Sidecar = jc2Sidecar;
+      unawaited(jc2Sidecar.ensureStarted());
       unawaited(_loadInstalledExtensions());
       _checkAppUpdates();
       unawaited(_checkExtensionsUpdates());
@@ -271,6 +281,7 @@ class _MyAppState extends ConsumerState<MyApp> with WindowListener {
       windowManager.removeListener(this);
     }
     FocusManager.instance.removeEarlyKeyEventHandler(_handleEarlyKeyEvent);
+    _jc2Sidecar?.dispose();
     super.dispose();
   }
 
@@ -478,7 +489,10 @@ class _MyAppState extends ConsumerState<MyApp> with WindowListener {
     // frames may use w1280 backdrops on TV before snapping to original.
     ref.listen<AsyncValue<DeviceProfile>>(deviceProfileProvider, (prev, next) {
       final value = next.value;
-      if (value != null) TmdbConfig.setProfile(value);
+      if (value != null) {
+        TmdbConfig.setProfile(value);
+        applyImageCacheBudget(value);
+      }
     });
 
     return DynamicColorBuilder(

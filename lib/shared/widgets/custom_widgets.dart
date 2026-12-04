@@ -372,8 +372,16 @@ class _CustomButtonState extends State<CustomButton> {
         autofocus: widget.autofocus,
         onPressed: widget.onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: widget.backgroundColor ?? colorScheme.primary,
-          foregroundColor: colorScheme.onPrimary,
+          // The streaming primary: a white slab with black type at night,
+          // its inverse in daylight. The accent stays for marks, not slabs.
+          backgroundColor: widget.backgroundColor ?? colorScheme.onSurface,
+          foregroundColor: widget.backgroundColor != null
+              ? colorScheme.onPrimary
+              : colorScheme.surface,
+          textStyle: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+          ),
           disabledBackgroundColor: colorScheme.onSurface.withValues(
             alpha: 0.12,
           ),
@@ -400,18 +408,23 @@ class _CustomButtonState extends State<CustomButton> {
         // A flat button has no fill to put a ring against, so focus also
         // lifts the label to the full foreground colour and lays a neutral
         // wash behind it - the same wash every other focused row gets.
+        // An outlined secondary is the streaming layout's grey slab (Download,
+        // Trailer); a plain one stays flat.
         backgroundColor: show
             ? AppFocus.rowTint(context, focused: true)
-            : null,
-        foregroundColor: show
+            : (widget.isOutlined
+                  ? colorScheme.onSurface.withValues(alpha: 0.16)
+                  : null),
+        foregroundColor: show || widget.isOutlined
             ? colorScheme.onSurface
             : colorScheme.onSurfaceVariant,
+        textStyle: widget.isOutlined
+            ? const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)
+            : null,
         disabledForegroundColor: colorScheme.onSurface.withValues(alpha: 0.38),
         side: widget.showFocusHighlight && show
             ? side
-            : (widget.isOutlined
-                  ? BorderSide(color: colorScheme.outline)
-                  : BorderSide.none),
+            : BorderSide.none,
         shape: widget.shape,
         overlayColor: Colors.transparent,
         shadowColor: Colors.transparent,

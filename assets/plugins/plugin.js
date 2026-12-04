@@ -338,6 +338,43 @@ var PluginModule = (() => {
       ]);
     }
 
+    // How long the other mirrors may still join once a fast one has links.
+    var FAST_GRACE_MS = 600;
+
+    // The mirrors ranked first, whose links are worth answering on at once.
+    function isFastStream(stream) {
+      return /^(VidZee|VidRock|VidSpark)/i.test((stream && stream.source) || '');
+    }
+
+    // Resolves when every promise in [tasks] has settled, or [graceMs] after
+    // [ready] first returns true - whichever comes first. [ready] is checked
+    // each time a task settles. Tasks are expected never to reject (each
+    // extractor catches its own errors); a rejection counts as settled.
+    function settleEarly(tasks, ready, graceMs) {
+      return new Promise(function(resolve) {
+        var pending = tasks.length;
+        var graceArmed = false;
+        var done = false;
+        function finish() {
+          if (done) return;
+          done = true;
+          resolve();
+        }
+        function onSettled() {
+          pending--;
+          if (pending <= 0) return finish();
+          if (!graceArmed && ready()) {
+            graceArmed = true;
+            setTimeout(finish, graceMs);
+          }
+        }
+        if (pending === 0) return finish();
+        tasks.forEach(function(t) {
+          Promise.resolve(t).then(onSettled, onSettled);
+        });
+      });
+    }
+
     var cachedMdBase = null;
     async function getMoviesDriveBase() {
       if (cachedMdBase) return cachedMdBase;
@@ -780,14 +817,19 @@ var PluginModule = (() => {
             if (!resolvedTmdb) return;
             var path = type === 'movie' ? ('movie/' + resolvedTmdb) : ('tv/' + resolvedTmdb + '/' + season + '/' + episode);
             var zServers = type === 'movie' ? ['peak', 'dcloud', 'tik'] : ['dcloud', 'tik', 'v6:English'];
-            for (var s = 0; s < zServers.length; s++) {
-              var sId = zServers[s];
+            // All servers are asked at once (one round trip, not three in a
+            // row); results are still added in the listed server order.
+            var zAnswers = await Promise.all(zServers.map(function(sId) {
               var zUrl = 'https://core.vidzee.wtf/streams/' + path + '?s=' + encodeURIComponent(sId);
-              var json = await fetchJson(zUrl, {
+              return fetchJson(zUrl, {
                 'User-Agent': DEFAULT_HEADERS['User-Agent'],
                 'Referer': 'https://player.vidzee.wtf/',
                 'Origin': 'https://player.vidzee.wtf'
-              });
+              }).catch(function() { return null; });
+            }));
+            for (var s = 0; s < zServers.length; s++) {
+              var sId = zServers[s];
+              var json = zAnswers[s];
               if (json && json.url && !seenUrls.has(json.url)) {
                 seenUrls.add(json.url);
                 var isHLS = !json.url.includes('.mp4') && !json.url.includes('.mkv');
@@ -982,8 +1024,13 @@ var PluginModule = (() => {
           } catch (e) {}
         })();
 
-        // Execute all high-speed HLS extractors in parallel with timeout protection
-        await Promise.all([
+        // All extractors run in parallel, each with its own timeout. The list
+        // is handed back early instead of after the slowest one: once a
+        // top-ranked HLS mirror (VidZee/VidRock/VidSpark) has links, the
+        // others get FAST_GRACE_MS to join, and anything later is dropped from
+        // this answer. HubCloud and Archive only hold the answer up when no
+        // fast mirror found anything, which is when they are actually needed.
+        await settleEarly([
           withTimeout(vidzeePromise, 7000),
           withTimeout(vidrockPromise, 7000),
           withTimeout(vidsparkPromise, 7000),
@@ -991,7 +1038,12 @@ var PluginModule = (() => {
           withTimeout(vidapiPromise, 6000),
           withTimeout(hcsPromise, 8000),
           withTimeout(archivePromise, 6000)
-        ]);
+        ], function() {
+          return streams.some(isFastStream);
+        }, FAST_GRACE_MS);
+        // Extractors still running keep pushing into `streams`; the answer is
+        // a snapshot so nothing changes under the caller.
+        var result = streams.slice();
 
         // Prioritize fast, high-performance Direct HLS sources over everything:
         // Rank 0: VidZee and VidRock Multi-CDN HLS (Vercetti, NGCloud, HSCOW)
@@ -1000,7 +1052,7 @@ var PluginModule = (() => {
         // Rank 3: VidApi Server
         // Rank 4: Direct HCS / Archive
         // Rank 99: Torrentio (absolute last-resort fallback)
-        streams.sort(function(a, b) {
+        result.sort(function(a, b) {
           function rank(stream) {
             if (/^Torrentio/i.test(stream.source || '') || stream.protocol === 'torrent' || stream.type === 'torrent') return 99;
             if (/^VidZee/i.test(stream.source || '')) return 0;
@@ -1017,7 +1069,7 @@ var PluginModule = (() => {
           if (aRank !== bRank) return aRank - bRank;
           return (b.quality || 0) - (a.quality || 0);
         });
-        cb({ success: true, data: streams });
+        cb({ success: true, data: result });
       } catch (err) {
         cb({ success: true, data: [] });
       }

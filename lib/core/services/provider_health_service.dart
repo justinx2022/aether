@@ -98,7 +98,15 @@ class ProviderHealthRecord {
 
 /// Service that maintains and updates provider health metrics and failover priority.
 class ProviderHealthService {
-  static const String _kPrefsKey = 'provider_health_records_v1';
+  static const String _kPrefsKey = 'provider_health_records_v2';
+
+  /// Records kept before the 2Embed/Cinejoy revert (2026-11-29).
+  ///
+  /// While those changes were live nearly every attempt failed, and the
+  /// success ratio in a record never decays, so the good providers came back
+  /// ranked below untested ones. Dropped once on load so ranking starts clean.
+  static const String _kRetiredPrefsKey = 'provider_health_records_v1';
+
   final Map<String, ProviderHealthRecord> _records = {};
 
   ProviderHealthService() {
@@ -108,6 +116,9 @@ class ProviderHealthService {
   Future<void> _loadFromStorage() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (prefs.containsKey(_kRetiredPrefsKey)) {
+        await prefs.remove(_kRetiredPrefsKey);
+      }
       final raw = prefs.getString(_kPrefsKey);
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw) as Map<String, dynamic>;

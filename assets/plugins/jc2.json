@@ -1,0 +1,10 @@
+{
+  "packageName": "dev.justin.jc2",
+  "name": "JC2",
+  "version": 1,
+  "baseUrl": "https://api2.wing.st",
+  "description": "JC2 streams (Light, Nebula, Sirius, Polaris) resolved via a local sidecar helper.",
+  "authors": ["Aether"],
+  "languages": ["en"],
+  "categories": ["Movie", "TvSeries"]
+}

@@ -14,6 +14,7 @@ import 'package:aether/core/extensions/models/extension_repository.dart';
 import 'package:aether/core/extensions/base_provider.dart';
 import 'package:aether/shared/widgets/cards_wrapper.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/storage/extension_repository.dart' as store;
 
 class MockExtensionsController extends ExtensionsController {
   final ExtensionsState initialState;
@@ -75,6 +76,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+    store.extensionRepositoryProvider.overrideWithValue(_MemoryExtensionRepository()),
             extensionsControllerProvider.overrideWith(
               () => MockExtensionsController(emptyState),
             ),
@@ -136,6 +138,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+    store.extensionRepositoryProvider.overrideWithValue(_MemoryExtensionRepository()),
             extensionsControllerProvider.overrideWith(
               () => MockExtensionsController(installedState),
             ),
@@ -321,6 +324,7 @@ ExtensionsSuccess _twoInstalled() => ExtensionsSuccess(
 /// that are about which input is driving.
 Widget _app(ExtensionsState state, {bool visibility = false}) => ProviderScope(
   overrides: [
+    store.extensionRepositoryProvider.overrideWithValue(_MemoryExtensionRepository()),
     extensionsControllerProvider.overrideWith(
       () => MockExtensionsController(state),
     ),
@@ -598,6 +602,7 @@ void _tvDeadEndTests() {
 
   Widget hostFor(MutableExtensionsController controller) => ProviderScope(
     overrides: [
+    store.extensionRepositoryProvider.overrideWithValue(_MemoryExtensionRepository()),
       extensionsControllerProvider.overrideWith(() => controller),
       extensionManagerProvider.overrideWith(() => MockExtensionManager()),
     ],
@@ -649,4 +654,20 @@ void _tvDeadEndTests() {
     expect(find.widgetWithText(FilledButton, 'Add Repository'), findsNothing);
     expectFocusInBody(tester);
   });
+}
+
+/// Plugin settings kept in memory: the plugin row reads its on/off switch
+/// from the extension store, which a widget test has no disk for.
+class _MemoryExtensionRepository implements store.ExtensionRepository {
+  final Map<String, String?> _data = {};
+
+  @override
+  Future<void> setExtensionData(String key, String? value) async =>
+      _data[key] = value;
+
+  @override
+  String? getExtensionData(String key) => _data[key];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

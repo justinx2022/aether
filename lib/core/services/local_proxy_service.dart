@@ -13,6 +13,7 @@ import '../network/doh_resolver.dart';
 import '../network/http_defaults.dart';
 import '../network/probe_answer.dart';
 import 'package:path/path.dart' as p;
+import 'disguised_segment.dart';
 import 'segment_prefetch_manager.dart';
 import 'torrent_hls_session_manager.dart';
 
@@ -107,6 +108,12 @@ class LocalProxyService {
   /// signed CDN URL is a credential) and are read once per failed open, not
   /// streamed anywhere.
   static final List<String> _recentEvents = <String>[];
+
+  /// Segments found wrapped in a fake image header, by upstream URL. A later
+  /// ranged request for one of them is shifted past the header before it goes
+  /// upstream; without that a reconnect mid-segment resumes 64 bytes early
+  /// and the decoder is fed misaligned packets.
+  final DisguiseMemory _disguises = DisguiseMemory();
 
   static List<String> get recentEvents => List.unmodifiable(_recentEvents);
 
@@ -801,7 +808,8 @@ class LocalProxyService {
   }) async {
     watch ??= (Stopwatch()..start());
     label ??= _eventLabel(targetUrl);
-    final isRequestM3u8 = targetUrl.toLowerCase().contains('.m3u8');
+    final isRequestM3u8 = targetUrl.toLowerCase().contains('.m3u8') ||
+        request.uri.queryParameters['_ext'] == '.m3u8';
 
     // Fast-path: Check if this segment is cached or in-flight by the speed booster
     if (!isRequestM3u8) {
@@ -831,8 +839,55 @@ class LocalProxyService {
                   cachedContentType,
                   cached.bytes.take(kProbeSniffBytes).toList(),
                 ));
+        final cachedUnwrap = cached.statusCode == 200 &&
+                _mayBeImageDisguise(targetUrl, cachedContentType ?? '')
+            ? findMediaInImageReply(
+                cached.bytes.length > kDisguiseSniffBytes
+                    ? cached.bytes.sublist(0, kDisguiseSniffBytes)
+                    : cached.bytes,
+              )
+            : null;
+        if (cachedUnwrap != null && cachedUnwrap.offset > 0) {
+          _disguises.remember(targetUrl, cachedUnwrap);
+        }
+        // The cache holds the whole segment; answer the range the player
+        // asked for out of it. Handing a 200 of the whole file to a reconnect
+        // at byte N makes the player read from the wrong place.
+        final cachedBody = cachedUnwrap == null
+            ? cached.bytes
+            : Uint8List.sublistView(
+                cached.bytes,
+                cachedUnwrap.offset,
+                cachedUnwrap.length == null
+                    ? null
+                    : (cachedUnwrap.offset + cachedUnwrap.length!).clamp(
+                        cachedUnwrap.offset,
+                        cached.bytes.length,
+                      ),
+              );
+        final askedRange = cached.statusCode == 200
+            ? parseRangeHeader(request.headers.value('range'))
+            : null;
+        final slice = askedRange != null &&
+                (askedRange.start > 0 || askedRange.end != null) &&
+                askedRange.start < cachedBody.length
+            ? ContentRange(
+                askedRange.start,
+                askedRange.end == null ||
+                        askedRange.end! >= cachedBody.length
+                    ? cachedBody.length - 1
+                    : askedRange.end!,
+                cachedBody.length,
+              )
+            : null;
+        if (slice != null) request.response.statusCode = 206;
         cached.headers.forEach((k, v) {
           final lk = k.toLowerCase();
+          if (lk == 'content-length' || lk == 'content-range') return;
+          if (cachedUnwrap != null &&
+              (lk == 'content-type' || lk == 'x-content-type-options')) {
+            return;
+          }
           if (relabelCached) {
             if (lk == 'x-content-type-options') return;
             if (lk == 'content-type' && _isTextualType(v)) {
@@ -846,7 +901,26 @@ class LocalProxyService {
           "Access-Control-Allow-Origin",
           "http://127.0.0.1:$_serverPort",
         );
-        request.response.add(cached.bytes);
+        if (cachedUnwrap != null) {
+          request.response.headers.set(
+            'content-type',
+            cachedUnwrap.contentType,
+          );
+          _remember(
+            'unwrap $label ${cachedUnwrap.payload.name} '
+            '+${cachedUnwrap.offset}B',
+          );
+        }
+        if (slice != null) {
+          request.response.headers.set('content-range', slice.toString());
+          request.response.contentLength = slice.length;
+          request.response.add(
+            Uint8List.sublistView(cachedBody, slice.start, slice.end + 1),
+          );
+        } else {
+          request.response.contentLength = cachedBody.length;
+          request.response.add(cachedBody);
+        }
         await request.response.close();
         _remember(
           'cached $label ${cached.statusCode} ${cached.bytes.length}B '
@@ -933,6 +1007,17 @@ class LocalProxyService {
       // 4. Sanitize and Default Headers
       _applySanitizedHeaders(req, targetUrl, options);
 
+      // The player addresses the unwrapped body; upstream still has the fake
+      // image header in front of it.
+      final wrapForRange = isRequestM3u8 ? null : _disguises.lookup(targetUrl);
+      if (wrapForRange != null && wrapForRange.offset > 0) {
+        final shifted = shiftRangeHeader(
+          req.headers.value('range'),
+          wrapForRange,
+        );
+        if (shifted != null) req.headers.set('range', shifted);
+      }
+
       // Dart's HttpClient (autoUncompress=true) injects "Accept-Encoding: gzip"
       // on every outgoing request. CDNs treat gzip + Range as incompatible and
       // fall back to a 200 full-file response instead of 206, breaking seeks.
@@ -971,10 +1056,10 @@ class LocalProxyService {
       // Dart's HttpResponse has already stored the value internally and still
       // enforces the limit — causing "Content size exceeds specified
       // contentLength" when we write the larger rewritten body.
-      final isResponseM3u8 = _isM3u8(
-        response.headers.contentType?.mimeType,
-        targetUrl,
-      );
+      final isResponseM3u8 =
+          _isM3u8(response.headers.contentType?.mimeType, targetUrl) ||
+          (request.uri.queryParameters['_ext'] == '.m3u8' &&
+              (response.statusCode == 200 || response.statusCode == 206));
       if (kDebugMode) {
         debugPrint("[PROXY] Detected isM3u8: $isResponseM3u8 for $targetUrl");
       }
@@ -1059,6 +1144,57 @@ class LocalProxyService {
           !(wasGzip && _isTextualType(responseType)) &&
           (responseIterator == null || firstResponseChunk != null);
 
+      // A segment dressed as an image: fake PNG/JPEG/GIF header, real TS or
+      // fMP4 after it. FFmpeg asks for `Range: bytes=0-` on every request, so
+      // a 206 from byte 0 is as common as a 200 and is unwrapped the same way.
+      // A later range of a segment already known to be wrapped was shifted on
+      // the way up; only its Content-Range needs translating on the way back.
+      DisguisedSegment? unwrapped;
+      var wrapShift = 0;
+      // Bytes of body to forward; null forwards everything. A PNG wrapper
+      // ends in a CRC and IEND that must not reach the demuxer.
+      int? bodyLimit;
+      final upstreamRange = misleadingContentRange
+          ? null
+          : parseContentRange(response.headers.value('content-range'));
+      final replyStatus = request.response.statusCode;
+      final mayUnwrap = !isResponseM3u8 &&
+          !wasGzip &&
+          responseIterator == null &&
+          (replyStatus == 200 ||
+              (replyStatus == 206 && upstreamRange != null));
+      final rangeStart = upstreamRange?.start ?? 0;
+      final knownWrap = mayUnwrap ? _disguises.lookup(targetUrl) : null;
+      if (knownWrap != null &&
+          knownWrap.offset > 0 &&
+          rangeStart >= knownWrap.offset) {
+        unwrapped = knownWrap;
+        wrapShift = knownWrap.offset;
+        responseIterator = StreamIterator<List<int>>(response);
+      } else if (mayUnwrap &&
+          rangeStart == 0 &&
+          (knownWrap != null ||
+              _mayBeImageDisguise(targetUrl, responseType))) {
+        responseIterator = StreamIterator<List<int>>(response);
+        final head = BytesBuilder(copy: false);
+        while (head.length < kDisguiseSniffBytes &&
+            await responseIterator.moveNext()) {
+          head.add(responseIterator.current);
+        }
+        final headBytes = head.takeBytes();
+        unwrapped = findMediaInImageReply(headBytes);
+        firstResponseChunk = unwrapped == null
+            ? headBytes
+            : Uint8List.sublistView(headBytes, unwrapped.offset);
+        if (unwrapped != null) {
+          wrapShift = unwrapped.offset;
+          _disguises.remember(targetUrl, unwrapped);
+          _remember(
+            'unwrap $label ${unwrapped.payload.name} +${unwrapped.offset}B',
+          );
+        }
+      }
+
       response.headers.forEach((name, values) {
         final lowerName = name.toLowerCase();
         if (lowerName == 'access-control-allow-origin') return;
@@ -1074,6 +1210,15 @@ class LocalProxyService {
         if (lowerName == 'content-encoding' && wasGzip) return;
         // Drop the lying content-range from CDN edge-decompression mismatch.
         if (lowerName == 'content-range' && misleadingContentRange) return;
+        if (unwrapped != null &&
+            (lowerName == 'content-type' ||
+                lowerName == 'x-content-type-options')) {
+          return;
+        }
+        if (wrapShift > 0 &&
+            (lowerName == 'content-length' || lowerName == 'content-range')) {
+          return;
+        }
 
         if (relabelMedia) {
           if (lowerName == 'x-content-type-options') return;
@@ -1087,6 +1232,22 @@ class LocalProxyService {
           request.response.headers.add(name, value);
         }
       });
+      if (unwrapped != null) {
+        request.response.headers.set('content-type', unwrapped.contentType);
+      }
+      if (wrapShift > 0 && unwrapped != null) {
+        if (replyStatus == 206 && upstreamRange != null) {
+          final shown = clientContentRange(upstreamRange, unwrapped);
+          request.response.headers.set('content-range', shown.toString());
+          bodyLimit = shown.length;
+        } else {
+          final size = unwrapped.bodySize(
+            response.contentLength >= 0 ? response.contentLength : null,
+          );
+          if (size != null) bodyLimit = size;
+        }
+        if (bodyLimit != null) request.response.contentLength = bodyLimit;
+      }
       // Scope CORS to local proxy origin only — see _handlePlaylistRequest.
       request.response.headers.add(
         "Access-Control-Allow-Origin",
@@ -1116,11 +1277,23 @@ class LocalProxyService {
         if (responseIterator == null) {
           await response.pipe(request.response);
         } else {
-          if (firstResponseChunk != null) {
-            request.response.add(firstResponseChunk);
+          var left = bodyLimit;
+          void forward(List<int> chunk) {
+            if (left == null) {
+              request.response.add(chunk);
+            } else if (left! > 0) {
+              final take = chunk.length <= left! ? chunk.length : left!;
+              request.response.add(
+                take == chunk.length ? chunk : chunk.sublist(0, take),
+              );
+              left = left! - take;
+            }
           }
-          while (await responseIterator.moveNext()) {
-            request.response.add(responseIterator.current);
+
+          if (firstResponseChunk != null) forward(firstResponseChunk);
+          while ((left == null || left! > 0) &&
+              await responseIterator.moveNext()) {
+            forward(responseIterator.current);
           }
           await request.response.close();
           await responseIterator.cancel();
@@ -1312,6 +1485,19 @@ class LocalProxyService {
         lower.contains('.html');
   }
 
+  /// Whether a reply could be a media segment wearing an image's clothes: an
+  /// image content type, or an image file name. Only these get their first
+  /// bytes read before forwarding; [findMediaInImageReply] then decides.
+  bool _mayBeImageDisguise(String targetUrl, String contentType) {
+    if (contentType.toLowerCase().startsWith('image/')) return true;
+    final path = (Uri.tryParse(targetUrl)?.path ?? targetUrl).toLowerCase();
+    return path.endsWith('.png') ||
+        path.endsWith('.jpg') ||
+        path.endsWith('.jpeg') ||
+        path.endsWith('.gif') ||
+        path.endsWith('.webp');
+  }
+
   bool _isTextualType(String value) {
     final lower = value.toLowerCase();
     return lower.contains('text/html') || lower.contains('text/plain');
@@ -1378,6 +1564,10 @@ class LocalProxyService {
     final rawLines = content.split('\n');
     final outputLines = <String>[];
     bool skippingAdSegment = false;
+    // The URI line after #EXT-X-STREAM-INF is a variant playlist whatever it
+    // is called. Some hosts name them playlist.jpg and serve them as
+    // image/jpeg, which the name checks below would take for a segment.
+    bool nextIsVariant = false;
 
     // Detect if this master manifest has multiple audio tracks with an English option
     final hasAudioMedia = rawLines.any((l) => l.startsWith('#EXT-X-MEDIA:TYPE=AUDIO'));
@@ -1398,6 +1588,7 @@ class LocalProxyService {
       }
 
       if (trimmed.startsWith("#")) {
+        if (trimmed.startsWith('#EXT-X-STREAM-INF')) nextIsVariant = true;
         // Strip intrusive ad cue tags and discontinuity blocks that crash mpv
         if (trimmed.startsWith('#EXT-X-CUE-') ||
             trimmed.startsWith('#EXT-OATCLS-') ||
@@ -1435,6 +1626,12 @@ class LocalProxyService {
 
         if (processedLine.contains('URI="')) {
           final isSub = processedLine.contains('TYPE=SUBTITLES');
+          // Renditions and I-frame lists are playlists too; keys and init
+          // sections (#EXT-X-KEY, #EXT-X-MAP) are not.
+          final isRendition =
+              !isSub &&
+              (processedLine.startsWith('#EXT-X-MEDIA:') ||
+                  processedLine.startsWith('#EXT-X-I-FRAME-STREAM-INF'));
           final rew = processedLine.replaceAllMapped(RegExp(r'URI="([^"]+)"'), (
             match,
           ) {
@@ -1445,6 +1642,7 @@ class LocalProxyService {
               stickyHeaders,
               options,
               isSubtitle: isSub,
+              isPlaylist: isRendition,
             );
             return 'URI="$r"';
           });
@@ -1468,10 +1666,12 @@ class LocalProxyService {
       // Check if this line is a sub-playlist (.m3u8 / .m3u) or an actual media segment
       final lower = trimmed.toLowerCase();
       final isChildPlaylist =
+          nextIsVariant ||
           lower.contains('.m3u8') ||
           lower.contains('.m3u') ||
           lower.contains('playlist.php') ||
           lower.contains('play.php');
+      nextIsVariant = false;
 
       if (!isChildPlaylist) {
         // Segment URL: collect resolved target URL for parallel prefetcher
@@ -1491,6 +1691,7 @@ class LocalProxyService {
         stickyHeaders,
         options,
         isSegment: !isChildPlaylist,
+        isPlaylist: isChildPlaylist,
       );
       outputLines.add(r);
     }
@@ -1573,6 +1774,7 @@ class LocalProxyService {
     ProxyOptions? options, {
     bool isSegment = false,
     bool isSubtitle = false,
+    bool isPlaylist = false,
   }) {
     try {
       final resolved = _resolveSegmentUri(uri, baseUrl, options);
@@ -1585,7 +1787,9 @@ class LocalProxyService {
       // segment and subtitle playlist URLs. Appending &_ext=.ts or &_ext=.m3u8
       // ensures FFmpeg correctly matches allowed extensions.
       if (isSegment) return '$proxyUrl&_ext=.ts';
-      if (isSubtitle) return '$proxyUrl&_ext=.m3u8';
+      // Playlists carry the same mark, which also tells the proxy to read
+      // the reply as a playlist when the host labels it an image.
+      if (isSubtitle || isPlaylist) return '$proxyUrl&_ext=.m3u8';
       return proxyUrl;
     } catch (e) {
       return uri;

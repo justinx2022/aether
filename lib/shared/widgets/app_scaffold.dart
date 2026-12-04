@@ -8,10 +8,9 @@ import 'package:aether/core/providers/device_info_provider.dart';
 import 'package:aether/core/theme/app_backdrop_layer.dart';
 import 'package:aether/core/theme/app_world.dart';
 import 'package:aether/core/theme/world_provider.dart';
-import 'package:aether/core/utils/responsive_breakpoints.dart';
-import 'package:aether/shared/widgets/custom_bottom_nav.dart';
 import 'package:aether/shared/widgets/app_sidebar.dart'
     show DpadActiveNotifier, isDpadActiveProvider;
+import 'package:aether/shared/widgets/shell_nav_frame.dart';
 
 import 'package:aether/l10n/generated/app_localizations.dart';
 
@@ -26,6 +25,14 @@ import 'loading_indicator.dart';
 /// means.
 @visibleForTesting
 const Key kTvCursorRegionKey = Key('app-scaffold-tv-cursor');
+
+
+/// Android TV's recommended layout margin (48 dp left and right, 27 dp top and
+/// bottom), kept clear of a television's overscan.
+const EdgeInsets kTvSafeInsets = EdgeInsets.symmetric(
+  horizontal: 48,
+  vertical: 27,
+);
 
 class AppScaffold extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
@@ -70,10 +77,35 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
   /// stays in the same world schedules nothing.
   AppWorld? _lastWorld;
 
+  /// The branch the shell last published to `shellBranchProvider`.
+  int? _lastIndex;
+
+  /// Held so [dispose] can detach without touching `ref`.
+  late final ShellBranchNotifier _branch;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pages pushed over the shell (details, View-all) draw the shell's
+    // navigation themselves and switch branch through this.
+    _branch = ref.read(shellBranchProvider.notifier)
+      ..attach(_goToBranchFromPage);
+  }
+
   @override
   void dispose() {
+    _branch.detach(_goToBranchFromPage);
     _cursorIdleTimer?.cancel();
     super.dispose();
+  }
+
+  /// A tab tapped on a page pushed over the shell. Never resets the branch
+  /// to its root: the first tap only leaves the page, the way Back would,
+  /// even when it is the tab the page was opened from.
+  void _goToBranchFromPage(int index) {
+    ref.read(appWorldProvider.notifier).setWorld(AppWorld.forBranch(index));
+    _branch.setIndex(index);
+    widget.navigationShell.goBranch(index);
   }
 
   /// Every pointer event means the same two things: the focus highlight is no
@@ -162,6 +194,7 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
   /// callback would paint GROUND with SKY's surfaces.
   void _goToBranch(int index) {
     ref.read(appWorldProvider.notifier).setWorld(AppWorld.forBranch(index));
+    _branch.setIndex(index);
     widget.navigationShell.goBranch(
       index,
       initialLocation: index == widget.navigationShell.currentIndex,
@@ -199,6 +232,16 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
         ref.read(appWorldProvider.notifier).setWorld(world);
       });
     }
+    // Same rule for the branch index: deep links and redirects change branch
+    // without a tap, and a page pushed over the shell must light the right tab.
+    final index = widget.navigationShell.currentIndex;
+    if (index != _lastIndex) {
+      _lastIndex = index;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _branch.setIndex(index);
+      });
+    }
     final deviceProfileAsync = ref.watch(deviceProfileProvider);
     final defaultHome = ref.watch(
       generalSettingsProvider.select((s) => s.defaultHomeScreen),
@@ -207,6 +250,10 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
     final isAtDefaultHome = widget.navigationShell.currentIndex == defaultIndex;
 
     return deviceProfileAsync.when(
+      // A reload keeps the last profile on screen. Without this the whole
+      // shell - navigation included - is swapped for a spinner every time the
+      // profile re-resolves, and the bar blinks out.
+      skipLoadingOnReload: true,
       data: (profile) {
         // `isCurrent` is a dependency, so pushing or popping the player route
         // rebuilds this and flips the clock with it.
@@ -214,7 +261,7 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
           profile.isTv && (ModalRoute.of(context)?.isCurrent ?? true),
         );
 
-        if (profile.isTv || context.isTabletOrLarger) {
+        if (usesSideRail(profile, MediaQuery.sizeOf(context))) {
           return AppBackdropLayer(
             child: PopScope(
               canPop: false,
@@ -270,41 +317,16 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
                       }
                       return KeyEventResult.ignored;
                     },
-                    // Transparent: [AppBackdropLayer] is what the shell is
-                    // painted on, chosen once above the whole branch.
-                    child: Material(
-                      color: Colors.transparent,
-                      child: SafeArea(
-                        bottom: false,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            // Content fills full width (edge to edge)
-                            Positioned.fill(
-                              child: FocusTraversalGroup(
-                                policy: WidgetOrderTraversalPolicy(),
-                                child: widget.navigationShell,
-                              ),
-                            ),
-                            // Floating Apple VisionOS Glass Capsule Dock
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 24,
-                              child: SafeArea(
-                                top: false,
-                                child: Center(
-                                  child: CustomBottomNavBar(
-                                    currentIndex:
-                                        widget.navigationShell.currentIndex,
-                                    onTap: (int index) =>
-                                        _onItemTapped(index, context),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                    // Android TV's title-safe margin. Many televisions crop
+                    // the picture's edges (overscan), which cut off the rail
+                    // and row titles; the backdrop above stays full-bleed.
+                    child: Padding(
+                      padding: profile.isTv ? kTvSafeInsets : EdgeInsets.zero,
+                      child: ShellNavFrame(
+                        useRail: true,
+                        currentIndex: widget.navigationShell.currentIndex,
+                        onTap: (index) => _onItemTapped(index, context),
+                        child: widget.navigationShell,
                       ),
                     ),
                   ),
@@ -315,10 +337,6 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
         }
 
         // Mobile uses Bottom Navigation
-        final bottomInset = CustomBottomNavBar.bottomInsetFor(context);
-        final navBarTotalHeight = CustomBottomNavBar.height + bottomInset;
-        final mq = MediaQuery.of(context);
-
         return AppBackdropLayer(
           child: PopScope(
             canPop: false,
@@ -331,34 +349,11 @@ class _AppScaffoldState extends ConsumerState<AppScaffold> {
                 _goToBranch(defaultIndex);
               }
             },
-            child: Scaffold(
-              // Transparent so the backdrop layer above shows through; the tab
-              // screens are transparent for the same reason.
-              backgroundColor: Colors.transparent,
-              resizeToAvoidBottomInset: false,
-              extendBody: true,
-              body: MediaQuery(
-                data: mq.copyWith(
-                  padding: mq.padding.copyWith(
-                    bottom: mq.padding.bottom + navBarTotalHeight,
-                  ),
-                  viewPadding: mq.viewPadding.copyWith(
-                    bottom: mq.viewPadding.bottom + navBarTotalHeight,
-                  ),
-                ),
-                child: widget.navigationShell,
-              ),
-              bottomNavigationBar: Padding(
-                padding: EdgeInsets.only(
-                  left: 24,
-                  right: 24,
-                  bottom: bottomInset,
-                ),
-                child: CustomBottomNavBar(
-                  currentIndex: widget.navigationShell.currentIndex,
-                  onTap: (index) => _onItemTapped(index, context),
-                ),
-              ),
+            child: ShellNavFrame(
+              useRail: false,
+              currentIndex: widget.navigationShell.currentIndex,
+              onTap: (index) => _onItemTapped(index, context),
+              child: widget.navigationShell,
             ),
           ),
         );

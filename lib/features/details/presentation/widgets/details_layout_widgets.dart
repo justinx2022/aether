@@ -21,6 +21,7 @@ import '../download_launcher.dart';
 import 'download_progress_dialog.dart';
 import 'download_management_dialog.dart';
 import 'episode_card.dart';
+import '../../../../core/theme/design_tokens.dart';
 import '../../../../shared/focus/app_focus.dart';
 
 import 'package:aether/core/providers/device_info_provider.dart';
@@ -179,7 +180,6 @@ class DetailsActionButtons extends HookConsumerWidget {
                     height: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
                     ),
                   ),
                   const SizedBox(width: LayoutConstants.spacingXs),
@@ -368,7 +368,18 @@ class DetailsActionButtons extends HookConsumerWidget {
       );
     }
 
-    final actionRow = showDownload
+    // Phone: the streaming title page's stacked actions - a full-width white
+    // Play over a full-width grey Download. Wide: side by side.
+    final actionRow = showDownload && vertical
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              playBtn,
+              const SizedBox(height: LayoutConstants.spacingXs),
+              downloadBtn,
+            ],
+          )
+        : showDownload
         ? IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1073,6 +1084,72 @@ class DetailsDesktopEpisodeColumn extends ConsumerWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// A title page's quiet action: an icon over a small label, no fill - the
+/// "+ My List" under a streaming app's Play button. A real focus stop, with
+/// the app's ring, for a remote.
+class DetailsIconAction extends StatefulWidget {
+  const DetailsIconAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  State<DetailsIconAction> createState() => _DetailsIconActionState();
+}
+
+class _DetailsIconActionState extends State<DetailsIconAction> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(AppRadius.button);
+    return FocusRing(
+      focused: _focused,
+      borderRadius: radius,
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: widget.onPressed,
+          onFocusChange: (f) => setState(() => _focused = f),
+          borderRadius: radius,
+          focusColor: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 72, minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(widget.icon, size: 28, color: colors.onSurface),
+                  const SizedBox(height: 4),
+                  Text(
+                    widget.label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

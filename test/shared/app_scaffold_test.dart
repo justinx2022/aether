@@ -151,7 +151,10 @@ void main() {
       ProviderScope(
         overrides: [
           deviceProfileProvider.overrideWithValue(
-            AsyncValue.data(DeviceProfile(isTv: isTv, isTablet: !isTv)),
+            // Off a television this is a desktop window: at 960x540 dp a
+            // tablet would be too short-sided to get the rail, and a desktop
+            // goes by width.
+            AsyncValue.data(DeviceProfile(isTv: isTv, isDesktopOS: !isTv)),
           ),
           generalSettingsProvider.overrideWithValue(const GeneralSettings()),
         ],

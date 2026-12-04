@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -130,7 +131,7 @@ class PlayerSettingsScreen extends ConsumerWidget {
                     subtitle: playerSettings.lanSync
                         ? 'Auto-syncs watch progress across PC, TV & phone on home Wi-Fi'
                         : 'Disabled',
-                    isLast: true,
+                    isLast: !Platform.isWindows,
                     trailing: Switch(
                       value: playerSettings.lanSync,
                       onChanged: (val) =>
@@ -140,6 +141,86 @@ class PlayerSettingsScreen extends ConsumerWidget {
                         .read(playerSettingsProvider.notifier)
                         .setLanSync(!playerSettings.lanSync),
                   ),
+                  if (Platform.isAndroid)
+                    SettingsTile(
+                      icon: Icons.surround_sound_rounded,
+                      title: 'Surround Sound Passthrough',
+                      subtitle: playerSettings.audioPassthrough
+                          ? 'Dolby and DTS go to your TV or soundbar to decode'
+                          : 'Off - the app decodes audio to stereo or PCM',
+                      trailing: Switch(
+                        value: playerSettings.audioPassthrough,
+                        onChanged: (val) => ref
+                            .read(playerSettingsProvider.notifier)
+                            .setAudioPassthrough(val),
+                      ),
+                      onTap: () => ref
+                          .read(playerSettingsProvider.notifier)
+                          .setAudioPassthrough(
+                            !playerSettings.audioPassthrough,
+                          ),
+                    ),
+                  SettingsTile(
+                    icon: Icons.format_list_bulleted_rounded,
+                    title: 'Choose Source Before Playing',
+                    subtitle: playerSettings.chooseSourceBeforePlaying
+                        ? 'Play lists every source; you pick which one starts'
+                        : 'Play starts the source the app ranks first',
+                    trailing: Switch(
+                      value: playerSettings.chooseSourceBeforePlaying,
+                      onChanged: (val) => ref
+                          .read(playerSettingsProvider.notifier)
+                          .setChooseSourceBeforePlaying(val),
+                    ),
+                    onTap: () => ref
+                        .read(playerSettingsProvider.notifier)
+                        .setChooseSourceBeforePlaying(
+                          !playerSettings.chooseSourceBeforePlaying,
+                        ),
+                  ),
+                  if (Platform.isWindows || Platform.isAndroid)
+                    SettingsTile(
+                      icon: Icons.speed_rounded,
+                      title: Platform.isWindows
+                          ? 'Windows GPU Engine (libmpv)'
+                          : 'High-Performance Engine (media_kit)',
+                      subtitle: playerSettings.useMediaKitOnWindows
+                          ? (Platform.isWindows
+                              ? 'Zero-copy Direct3D 11 hardware rendering (media_kit)'
+                              : 'Hardware accelerated MediaCodec engine with high-speed caching')
+                          : 'Standard libVLC engine',
+                      trailing: Switch(
+                        value: playerSettings.useMediaKitOnWindows,
+                        onChanged: (val) => ref
+                            .read(playerSettingsProvider.notifier)
+                            .setUseMediaKitOnWindows(val),
+                      ),
+                      onTap: () => ref
+                          .read(playerSettingsProvider.notifier)
+                          .setUseMediaKitOnWindows(
+                            !playerSettings.useMediaKitOnWindows,
+                          ),
+                    ),
+                  if (Platform.isWindows || Platform.isAndroid)
+                    SettingsTile(
+                      icon: Icons.swap_horiz_rounded,
+                      title: 'Cross-Engine Failover',
+                      subtitle: playerSettings.autoEngineFailover
+                          ? 'A stream one engine cannot play is retried on the other automatically, from where you left off'
+                          : 'Disabled - playback stops when every source fails',
+                      isLast: true,
+                      trailing: Switch(
+                        value: playerSettings.autoEngineFailover,
+                        onChanged: (val) => ref
+                            .read(playerSettingsProvider.notifier)
+                            .setAutoEngineFailover(val),
+                      ),
+                      onTap: () => ref
+                          .read(playerSettingsProvider.notifier)
+                          .setAutoEngineFailover(
+                            !playerSettings.autoEngineFailover,
+                          ),
+                    ),
                 ],
               ),
               const SizedBox(height: LayoutConstants.spacingLg),

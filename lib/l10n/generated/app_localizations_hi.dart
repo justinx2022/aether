@@ -214,6 +214,12 @@ class AppLocalizationsHi extends AppLocalizations {
   String get moreInfo => 'अधिक जानकारी';
 
   @override
+  String get myList => 'मेरी सूची';
+
+  @override
+  String get top10Trending => 'टॉप 10 ट्रेंडिंग';
+
+  @override
   String get clearAll => 'सभी साफ़ करें';
 
   @override
@@ -1611,6 +1617,62 @@ class AppLocalizationsHi extends AppLocalizations {
   String playerTrackNumber(int id) {
     return 'ट्रैक $id';
   }
+
+  @override
+  String get subtitleAutoTranslate => 'स्वतः अनुवाद';
+
+  @override
+  String get subtitleTranslateTo => 'उपशीर्षकों का अनुवाद करें';
+
+  @override
+  String get subtitleTranslateNeedsTrack =>
+      'अनुवाद के लिए कोई उपशीर्षक चालू करें';
+
+  @override
+  String get subtitleTranslatePreparing => 'भाषा तैयार की जा रही है…';
+
+  @override
+  String get subtitleTranslatingOnDevice => 'इसी डिवाइस पर अनुवादित';
+
+  @override
+  String get subtitleTranslatingOnline =>
+      'Google Translate द्वारा ऑनलाइन अनुवादित';
+
+  @override
+  String get subtitleTranslateOnDeviceNote =>
+      'उपशीर्षकों का अनुवाद इसी डिवाइस पर होता है। पहली बार कोई भाषा चुनने पर उसका मॉडल (लगभग 30 MB) डाउनलोड होता है। अगर यहाँ ऐसा नहीं हो सकता, तो उपशीर्षक का पाठ Google Translate को भेजा जाता है।';
+
+  @override
+  String get subtitleTranslateOnlineNote =>
+      'अनुवाद के लिए उपशीर्षक का पाठ Google Translate को भेजा जाता है, इसलिए इंटरनेट कनेक्शन ज़रूरी है।';
+
+  @override
+  String get subtitleTranslateEmbeddedNote =>
+      'यह उपशीर्षक वीडियो के अंदर है, इसलिए हर पंक्ति दिखते ही अनुवादित होती है और पहले एक पल के लिए अपनी भाषा में दिख सकती है।';
+
+  @override
+  String get subtitleTranslateErrorDevice =>
+      'इस डिवाइस पर अनुवाद उपलब्ध नहीं है';
+
+  @override
+  String get subtitleTranslateErrorLanguage =>
+      'इन भाषाओं के बीच अनुवाद नहीं हो सकता';
+
+  @override
+  String get subtitleTranslateErrorUnknownSource =>
+      'इस उपशीर्षक की भाषा अज्ञात है';
+
+  @override
+  String get subtitleTranslateErrorOffline =>
+      'कनेक्ट नहीं हो सका - इंटरनेट जाँचें और फिर से कोशिश करें';
+
+  @override
+  String get subtitleTranslateErrorBusy =>
+      'अनुवाद सेवा व्यस्त है - बाद में फिर कोशिश करें';
+
+  @override
+  String get subtitleTranslateErrorFailed =>
+      'अनुवाद विफल - फिर से कोशिश करने के लिए भाषा दोबारा चुनें';
 
   @override
   String get subtitleDelay => 'उपशीर्षक विलंब';

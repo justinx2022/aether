@@ -96,7 +96,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF6366F1),
+              backgroundColor: const Color(0xFFE50914),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
@@ -239,7 +239,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                                   ),
                                 ),
                                 selected: isCatSelected,
-                                selectedColor: const Color(0xFF4F46E5),
+                                selectedColor: const Color(0xFFE50914),
                                 backgroundColor: const Color(0xFF151926),
                                 onSelected: (val) {
                                   if (val) {
@@ -323,7 +323,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                             ),
                           ),
                           selected: isSelected,
-                          selectedColor: const Color(0xFF6366F1),
+                          selectedColor: const Color(0xFFE50914),
                           backgroundColor: Colors.white.withValues(alpha: 0.05),
                           onSelected: (val) {
                             setModalState(() {
@@ -394,7 +394,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                       title: Text(l10n.kidsSafeShield, style: const TextStyle(color: Colors.white, fontSize: 13)),
                       subtitle: Text(l10n.filtersOutAdultMatureContent, style: const TextStyle(color: Colors.white54, fontSize: 11)),
                       value: isKids,
-                      activeTrackColor: const Color(0xFF6366F1),
+                      activeTrackColor: const Color(0xFFE50914),
                       onChanged: (val) => setModalState(() => isKids = val),
                     ),
                   ],
@@ -408,7 +408,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF6366F1),
+                  backgroundColor: const Color(0xFFE50914),
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),
@@ -548,7 +548,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                                   ),
                                 ),
                                 selected: isCatSelected,
-                                selectedColor: const Color(0xFF4F46E5),
+                                selectedColor: const Color(0xFFE50914),
                                 backgroundColor: const Color(0xFF151926),
                                 onSelected: (val) {
                                   if (val) {
@@ -632,7 +632,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                             ),
                           ),
                           selected: isSelected,
-                          selectedColor: const Color(0xFF6366F1),
+                          selectedColor: const Color(0xFFE50914),
                           backgroundColor: Colors.white.withValues(alpha: 0.05),
                           onSelected: (val) {
                             setModalState(() {
@@ -703,7 +703,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                       title: Text(l10n.kidsSafeShield, style: const TextStyle(color: Colors.white, fontSize: 13)),
                       subtitle: Text(l10n.filtersOutAdultMatureContent, style: const TextStyle(color: Colors.white54, fontSize: 11)),
                       value: isKids,
-                      activeTrackColor: const Color(0xFF6366F1),
+                      activeTrackColor: const Color(0xFFE50914),
                       onChanged: (val) => setModalState(() => isKids = val),
                     ),
                   ],
@@ -717,7 +717,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF6366F1),
+                  backgroundColor: const Color(0xFFE50914),
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
                 ),
@@ -780,12 +780,12 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
               icon: Icon(
                 _isManaging ? Icons.check_circle_rounded : Icons.edit_rounded,
                 size: 18,
-                color: const Color(0xFF818CF8),
+                color: const Color(0xFFE5E5E5),
               ),
               label: Text(
                 _isManaging ? 'Done' : 'Manage',
                 style: const TextStyle(
-                  color: Color(0xFF818CF8),
+                  color: Color(0xFFE5E5E5),
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -797,19 +797,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment(0.0, -0.35),
-            radius: 1.3,
-            colors: [
-              Color(0xFF0D2524),
-              Color(0xFF091717),
-              Color(0xFF040A0A),
-              Color(0xFF000000),
-            ],
-            stops: [0.0, 0.4, 0.75, 1.0],
-          ),
-        ),
+        color: const Color(0xFF000000),
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -985,7 +973,7 @@ class _ProfileCardState extends State<_ProfileCard> {
                   child: Text(
                     'PRIMARY',
                     style: TextStyle(
-                      color: Color(0xFFF59E0B),
+                      color: Color(0xFFB3B3B3),
                       fontSize: 10,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.2,
@@ -998,7 +986,7 @@ class _ProfileCardState extends State<_ProfileCard> {
                   child: Text(
                     widget.profile.feedMode.toUpperCase(),
                     style: const TextStyle(
-                      color: Color(0xFF818CF8),
+                      color: Color(0xFFE5E5E5),
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.5,
@@ -1184,12 +1172,12 @@ class _FirstRunSetupViewState extends ConsumerState<_FirstRunSetupView> {
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.45),
+                      color: const Color(0xFFE50914).withValues(alpha: 0.45),
                       blurRadius: 36,
                       spreadRadius: 6,
                     ),
                     BoxShadow(
-                      color: const Color(0xFF06B6D4).withValues(alpha: 0.25),
+                      color: Colors.black.withValues(alpha: 0.6),
                       blurRadius: 48,
                       spreadRadius: 10,
                     ),
@@ -1206,7 +1194,7 @@ class _FirstRunSetupViewState extends ConsumerState<_FirstRunSetupView> {
                     errorBuilder: (context, error, stackTrace) => Container(
                       decoration: const BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [Color(0xFF6366F1), Color(0xFF06B6D4)],
+                          colors: [Color(0xFFE50914), Color(0xFF8C0610)],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
@@ -1265,11 +1253,11 @@ class _FirstRunSetupViewState extends ConsumerState<_FirstRunSetupView> {
                 const SizedBox(height: 32),
                 TextButton.icon(
                   onPressed: () => setState(() => _isCustomizing = true),
-                  icon: const Icon(Icons.tune_rounded, color: Color(0xFF818CF8), size: 18),
+                  icon: const Icon(Icons.tune_rounded, color: Color(0xFFE5E5E5), size: 18),
                   label: const Text(
                     'Custom Profile Name & Avatar',
                     style: TextStyle(
-                      color: Color(0xFF818CF8),
+                      color: Color(0xFFE5E5E5),
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1370,7 +1358,7 @@ class _FirstRunSetupViewState extends ConsumerState<_FirstRunSetupView> {
                           const SizedBox(width: 12),
                           FilledButton(
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF6366F1),
+                              backgroundColor: const Color(0xFFE50914),
                               padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
                             ),
@@ -1428,13 +1416,13 @@ class _PresetTileState extends State<_PresetTile> {
             color: _isFocused ? const Color(0xFF1E293B) : const Color(0xFF0F172A),
             borderRadius: BorderRadius.circular(AppRadius.lg),
             border: Border.all(
-              color: _isFocused ? const Color(0xFF818CF8) : Colors.white.withValues(alpha: 0.12),
+              color: _isFocused ? const Color(0xFFE5E5E5) : Colors.white.withValues(alpha: 0.12),
               width: _isFocused ? 2.5 : 1.0,
             ),
             boxShadow: _isFocused
                 ? [
                     BoxShadow(
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.40),
+                      color: const Color(0xFFE50914).withValues(alpha: 0.40),
                       blurRadius: 20,
                       spreadRadius: 2,
                     ),
@@ -1470,13 +1458,13 @@ class _PresetTileState extends State<_PresetTile> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 decoration: BoxDecoration(
-                  color: _isFocused ? const Color(0xFF6366F1) : Colors.white.withValues(alpha: 0.08),
+                  color: _isFocused ? const Color(0xFFE50914) : Colors.white.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
                 child: Text(
                   'Launch',
                   style: TextStyle(
-                    color: _isFocused ? Colors.white : const Color(0xFF818CF8),
+                    color: _isFocused ? Colors.white : const Color(0xFFE5E5E5),
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),

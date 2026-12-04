@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 import 'package:aether/shared/focus/app_focus.dart';
 import 'package:aether/shared/widgets/cards_wrapper.dart';
 import 'package:aether/shared/widgets/focusable_item.dart';
@@ -151,8 +152,10 @@ void main() {
       // Geometry, measured off the recorded canvas: the ring's inner edge is
       // the card's own rounded rect and its outer edge is that rect inflated
       // by the full stroke width — i.e. no part of it overlaps the artwork.
+      // The default card radius is the design token (10 since the streaming
+      // redesign), not a literal.
       final RRect cardRRect = BorderRadius.circular(
-        12,
+        AppRadius.md,
       ).toRRect(Offset.zero & _cardSize);
       expect(
         find.descendant(

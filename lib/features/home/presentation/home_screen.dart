@@ -49,6 +49,8 @@ import '../../../core/providers/device_info_provider.dart';
 import 'dart:async';
 
 import 'widgets/dashboard_header_bar.dart';
+import 'widgets/top_ten_row.dart';
+import '../../../shared/widgets/aether_wordmark.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -158,11 +160,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       return Scaffold(
         extendBodyBehindAppBar: false,
         backgroundColor: Colors.transparent,
-        body: Column(
+        // The header floats over the full-bleed billboard on a black-to-clear
+        // wash, the way a streaming home's top bar sits on its hero.
+        body: Stack(
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: DashboardHeaderBar(
+            Positioned.fill(
+              child: _buildBody(
+                context,
+                homeDataAsync,
+                history,
+                generalSettings.watchHistoryEnabled,
+                syncedProgressAsync,
+                isWidescreen: true,
+              ),
+            ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.78),
+                      Colors.black.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 16),
+                  child: DashboardHeaderBar(
                 searchFocusNode: _firstActionFocusNode,
                 onShowProviderSelector: () =>
                     _showProviderSelector(context, ref),
@@ -172,16 +201,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 onNext: _carouselController != null
                     ? () => _carouselController!.nextPage()
                     : null,
-              ),
-            ),
-            Expanded(
-              child: _buildBody(
-                context,
-                homeDataAsync,
-                history,
-                generalSettings.watchHistoryEnabled,
-                syncedProgressAsync,
-                isWidescreen: true,
+                  ),
+                ),
               ),
             ),
           ],
@@ -209,49 +230,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 .withValues(alpha: opacity),
           ),
         ),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF6366F1).withValues(alpha: 0.35),
-                    blurRadius: 10,
-                  ),
-                ],
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  width: 1,
-                ),
-              ),
-              child: ClipOval(
-                child: Image.asset(
-                  'assets/images/aether_logo.jpg',
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => const Icon(
-                    Icons.auto_awesome,
-                    color: Colors.white,
-                    size: 14,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Text(
-              'AETHER',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 17,
-                letterSpacing: 2.0,
-              ),
-            ),
-          ],
-        ),
+        title: const AetherWordmark(size: 20),
         actions: [
           const ProfileAppBarButton(),
           // 1. Search Action Button
@@ -323,10 +302,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
 
     if (activeProvider == null) {
-      return _buildNoProviderState(context, l10n, isWidescreen: isWidescreen);
+      final noProvider = _buildNoProviderState(
+        context,
+        l10n,
+        isWidescreen: isWidescreen,
+      );
+      if (!isWidescreen) return noProvider;
+      return Padding(
+        padding: const EdgeInsets.only(
+          top: LayoutConstants.dashboardHeaderHeight + 24,
+        ),
+        child: noProvider,
+      );
     }
 
-    return switch (state) {
+    final Widget body = switch (state) {
       HomeLoading() => _withGradientEdgeHint(
         CustomScrollView(
           controller: _scrollController,
@@ -417,7 +407,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         : const <MultimediaItem>[];
                     if (myListItems.isEmpty) return const SizedBox.shrink();
                     return MediaHorizontalList(
-                      title: 'My List',
+                      title: l10n.myList,
                       mediaList: myListItems,
                       category: ViewAllCategory.providerContent,
                       onTap: (item) => DetailsRoute(
@@ -429,6 +419,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ),
               ),
 
+
+              // ── Top 10: the provider's own Trending order, ranked ──
+              if (data.containsKey('Trending'))
+                SliverToBoxAdapter(
+                  child: TopTenRow(
+                    title: l10n.top10Trending,
+                    items: data['Trending']!,
+                    onTap: (item) => DetailsRoute(
+                      $extra: DetailsRouteExtra(item: item),
+                    ).push<void>(context),
+                  ),
+                ),
 
               // ── Trakt shelves: watchlist, personalized recommendations, ──
               // and cross-device history. Each provider returns [] when
@@ -627,6 +629,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ),
       ),
     };
+    // On a wide screen the header floats over the page. The billboard is
+    // meant to run under it; every other state starts below it.
+    final heroUnderHeader = state is HomeSuccess && state.data.isNotEmpty;
+    if (!isWidescreen || heroUnderHeader) return body;
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: LayoutConstants.dashboardHeaderHeight + 24,
+      ),
+      child: body,
+    );
   }
 
   Widget _withGradientEdgeHint(Widget scrollView) {

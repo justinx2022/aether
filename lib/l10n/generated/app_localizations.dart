@@ -573,6 +573,18 @@ abstract class AppLocalizations {
   /// **'More Info'**
   String get moreInfo;
 
+  /// No description provided for @myList.
+  ///
+  /// In en, this message translates to:
+  /// **'My List'**
+  String get myList;
+
+  /// No description provided for @top10Trending.
+  ///
+  /// In en, this message translates to:
+  /// **'Top 10 Trending'**
+  String get top10Trending;
+
   /// No description provided for @clearAll.
   ///
   /// In en, this message translates to:
@@ -3008,6 +3020,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Track {id}'**
   String playerTrackNumber(int id);
+
+  /// Row in the player subtitles menu that opens the list of languages to translate the subtitle on screen into.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-translate'**
+  String get subtitleAutoTranslate;
+
+  /// Title of the list of languages subtitles can be auto-translated into.
+  ///
+  /// In en, this message translates to:
+  /// **'Translate subtitles to'**
+  String get subtitleTranslateTo;
+
+  /// Shown under Auto-translate while a language is chosen but no subtitle track is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on a subtitle to translate it'**
+  String get subtitleTranslateNeedsTrack;
+
+  /// Shown under Auto-translate while the translator gets ready, e.g. downloading an on-device language model.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting the language ready…'**
+  String get subtitleTranslatePreparing;
+
+  /// Shown under Auto-translate when subtitles are being translated by an on-device model.
+  ///
+  /// In en, this message translates to:
+  /// **'Translated on this device'**
+  String get subtitleTranslatingOnDevice;
+
+  /// Shown under Auto-translate when subtitle text is being sent to Google Translate.
+  ///
+  /// In en, this message translates to:
+  /// **'Translated online by Google Translate'**
+  String get subtitleTranslatingOnline;
+
+  /// Explanation at the top of the auto-translate language list on phones and tablets.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitles are translated on this device. The first time you pick a language, its model (about 30 MB) is downloaded. If this can\'t be done here, the subtitle text is sent to Google Translate instead.'**
+  String get subtitleTranslateOnDeviceNote;
+
+  /// Explanation at the top of the auto-translate language list on devices that can only translate online.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtitle text is sent to Google Translate to be translated, so this needs an internet connection.'**
+  String get subtitleTranslateOnlineNote;
+
+  /// Note in the auto-translate list when the subtitle on is a track embedded in the video, which cannot be translated ahead of time.
+  ///
+  /// In en, this message translates to:
+  /// **'This subtitle is inside the video, so each line is translated as it appears and may show in its own language for a moment first.'**
+  String get subtitleTranslateEmbeddedNote;
+
+  /// Auto-translate failure: nothing on the device can translate.
+  ///
+  /// In en, this message translates to:
+  /// **'Translation isn\'t available on this device'**
+  String get subtitleTranslateErrorDevice;
+
+  /// Auto-translate failure: the translator does not support this pair of languages.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t translate between these languages'**
+  String get subtitleTranslateErrorLanguage;
+
+  /// Auto-translate failure: the track does not say what language it is in.
+  ///
+  /// In en, this message translates to:
+  /// **'This subtitle\'s language is unknown'**
+  String get subtitleTranslateErrorUnknownSource;
+
+  /// Auto-translate failure: the network could not be reached to translate or download a language model.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t connect - check your internet and try again'**
+  String get subtitleTranslateErrorOffline;
+
+  /// Auto-translate failure: the online service refused requests (rate limited).
+  ///
+  /// In en, this message translates to:
+  /// **'The translation service is busy - try again later'**
+  String get subtitleTranslateErrorBusy;
+
+  /// Auto-translate failure for any other reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Translation failed - pick the language again to retry'**
+  String get subtitleTranslateErrorFailed;
 
   /// Label for the control that shifts subtitles earlier or later against the picture.
   ///

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/theme/design_tokens.dart';
 import '../focus/app_focus.dart';
 
 /// The focus affordance shared by every card-like surface in the app.
@@ -323,7 +324,7 @@ class _CardsWrapperState extends State<CardsWrapper>
                 // one drawn around it afterwards.
                 final showFocus = showFocusIndicator(context, _isFocused);
                 final borderRadius =
-                    widget.borderRadius ?? BorderRadius.circular(12);
+                    widget.borderRadius ?? BorderRadius.circular(AppRadius.md);
                 // A plain Container, not an AnimatedContainer: the latter builds
                 // an AnimationController in initState, and a rail holds hundreds
                 // of cards that are never focused at all.

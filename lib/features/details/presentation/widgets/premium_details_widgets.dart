@@ -14,6 +14,7 @@ import 'package:aether/core/utils/responsive_breakpoints.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'details_layout_widgets.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class MetadataBar extends ConsumerWidget {
   final MultimediaItem item;
@@ -576,6 +577,7 @@ class RecommendationsCarousel extends StatelessWidget {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(8),
                           child: CachedNetworkImage(
+                            memCacheWidth: decodePx(context, 160),
                             imageUrl:
                                 AppImageFallbacks.poster(
                                   item.posterUrl,

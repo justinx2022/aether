@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
+import '../domain/engine_failover.dart';
 import '../domain/playback_backend.dart';
 
 class MediaKitBackend implements PlaybackBackend {
@@ -28,25 +29,57 @@ class MediaKitBackend implements PlaybackBackend {
       s.rate.listen((v) => _update((c) => c.copyWith(rate: v))),
       s.tracks.listen((_) => _update(_withTracks)),
       s.track.listen((_) => _update(_withTracks)),
-      s.width.listen((v) => _update((c) => c.copyWith(videoWidth: v))),
-      s.height.listen((v) => _update((c) => c.copyWith(videoHeight: v))),
-      s.error.listen((v) => _update((c) => c.copyWith(error: v))),
+      // Video parameters rather than the width/height streams: libmpv resets
+      // them to empty when a new file opens, and that reset has to reach the
+      // snapshot as "no size" so a late size from the previous source cannot
+      // pass for this one's.
+      s.videoParams.listen((p) {
+        final w = p.w ?? 0;
+        final h = p.h ?? 0;
+        _update(
+          (c) => w > 0 && h > 0
+              ? c.copyWith(videoWidth: w, videoHeight: h)
+              : c.copyWith(clearVideoSize: true),
+        );
+      }),
+      s.error.listen((v) {
+        _errors.add(v);
+        _update((c) => c.copyWith(error: v));
+      }),
+      s.log.listen((line) {
+        final text = line.text.trim();
+        if (text.isEmpty) return;
+        _logs.add('${line.level}|${line.prefix}|$text');
+      }),
     ]);
   }
 
   /// The wrapped player, for callers that still need engine-level access
-  /// (for example to build the media_kit video widget).
+  /// (the media_kit video widget, mpv properties).
   final Player player;
 
   late final ValueNotifier<BackendSnapshot> _snapshot;
+  final StreamController<String> _errors = StreamController<String>.broadcast();
+  final StreamController<String> _logs = StreamController<String>.broadcast();
   final List<StreamSubscription<Object?>> _subs =
       <StreamSubscription<Object?>>[];
   bool _disposed = false;
 
   @override
+  PlaybackEngine get engine => PlaybackEngine.mediaKit;
+
+  @override
   ValueListenable<BackendSnapshot> get snapshot => _snapshot;
 
-  NativePlayer? get _native =>
+  @override
+  Stream<String> get errors => _errors.stream;
+
+  @override
+  Stream<String> get logs => _logs.stream;
+
+  /// libmpv's property interface, or null on a platform media_kit runs
+  /// without it (web).
+  NativePlayer? get native =>
       player.platform is NativePlayer ? player.platform as NativePlayer : null;
 
   // ---- snapshot -----------------------------------------------------------
@@ -69,52 +102,69 @@ class MediaKitBackend implements PlaybackBackend {
     );
   }
 
-  /// Audio and subtitle lists and the active ids, recomputed from the
-  /// player's current state. media_kit lists "auto" and "no" as if they were
-  /// tracks; the UI wants real ones only.
+  /// Track lists and the active ids, recomputed from the player's current
+  /// state. media_kit lists "auto" and "no" as if they were tracks; the UI
+  /// wants real ones only.
   BackendSnapshot _withTracks(BackendSnapshot current) {
     final tracks = player.state.tracks;
     final active = player.state.track;
-    final audio = <BackendTrack>[
-      for (final t in tracks.audio)
-        if (_isReal(t.id)) BackendTrack(
-          id: t.id,
-          label: _label(t.title, t.language, t.id),
-          language: t.language,
-        ),
-    ];
-    final subtitle = <BackendTrack>[
-      for (final t in tracks.subtitle)
-        if (_isReal(t.id)) BackendTrack(
-          id: t.id,
-          label: _label(t.title, t.language, t.id),
-          language: t.language,
-        ),
-    ];
     final audioId = _isReal(active.audio.id) ? active.audio.id : null;
     final subId = _isReal(active.subtitle.id) ? active.subtitle.id : null;
+    final videoId = _isReal(active.video.id) ? active.video.id : null;
     return current.copyWith(
-      audioTracks: audio,
-      subtitleTracks: subtitle,
+      audioTracks: <BackendTrack>[
+        for (final t in tracks.audio)
+          if (_isReal(t.id)) _track(t.id, t.title, t.language),
+      ],
+      subtitleTracks: <BackendTrack>[
+        for (final t in tracks.subtitle)
+          if (_isReal(t.id)) _track(t.id, t.title, t.language),
+      ],
+      videoTracks: <BackendTrack>[
+        for (final t in tracks.video)
+          if (_isReal(t.id))
+            _track(
+              t.id,
+              t.title,
+              t.language,
+              width: t.w,
+              height: t.h,
+              bitrate: t.bitrate,
+              fps: t.fps,
+              codec: t.codec,
+            ),
+      ],
       activeAudioId: audioId,
       clearActiveAudio: audioId == null,
       activeSubtitleId: subId,
       clearActiveSubtitle: subId == null,
+      activeVideoId: videoId,
+      clearActiveVideo: videoId == null,
     );
   }
 
-  static bool _isReal(String id) => id != 'auto' && id != 'no';
+  static BackendTrack _track(
+    String id,
+    String? title,
+    String? language, {
+    int? width,
+    int? height,
+    int? bitrate,
+    double? fps,
+    String? codec,
+  }) => BackendTrack(
+    id: id,
+    label: trackLabel(title, language, id),
+    title: title,
+    language: language,
+    width: width,
+    height: height,
+    bitrate: bitrate,
+    fps: fps,
+    codec: codec,
+  );
 
-  static String _label(String? title, String? language, String id) {
-    final t = title?.trim();
-    final l = language?.trim();
-    if (t != null && t.isNotEmpty && l != null && l.isNotEmpty) {
-      return t.toLowerCase().contains(l.toLowerCase()) ? t : '$t ($l)';
-    }
-    if (t != null && t.isNotEmpty) return t;
-    if (l != null && l.isNotEmpty) return l;
-    return 'Track $id';
-  }
+  static bool _isReal(String id) => id != 'auto' && id != 'no';
 
   void _update(BackendSnapshot Function(BackendSnapshot) change) {
     if (_disposed) return;
@@ -135,14 +185,22 @@ class MediaKitBackend implements PlaybackBackend {
       (c) => c.copyWith(
         isCompleted: false,
         clearError: true,
+        clearVideoSize: true,
         position: start,
       ),
     );
     await player.open(
-      Media(url, httpHeaders: headers, start: start),
+      Media(
+        url,
+        httpHeaders: headers,
+        start: start > Duration.zero ? start : null,
+      ),
       play: autoPlay,
     );
   }
+
+  @override
+  Future<void> stop() => player.stop();
 
   @override
   Future<void> play() => player.play();
@@ -188,13 +246,39 @@ class MediaKitBackend implements PlaybackBackend {
   }
 
   @override
+  Future<void> setVideoTrack(String? id) async {
+    if (id == null) {
+      await player.setVideoTrack(VideoTrack.auto());
+      return;
+    }
+    for (final t in player.state.tracks.video) {
+      if (t.id == id) {
+        await player.setVideoTrack(t);
+        return;
+      }
+    }
+  }
+
+  @override
+  Future<bool> addSubtitle(Uri uri, {String? title, String? language}) async {
+    try {
+      await player.setSubtitleTrack(
+        SubtitleTrack.uri(uri.toString(), title: title, language: language),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<void> setAudioDelay(Duration delay) async {
-    await _native?.setProperty('audio-delay', _seconds(delay));
+    await native?.setProperty('audio-delay', _seconds(delay));
   }
 
   @override
   Future<void> setSubtitleDelay(Duration delay) async {
-    await _native?.setProperty('sub-delay', _seconds(delay));
+    await native?.setProperty('sub-delay', _seconds(delay));
   }
 
   static String _seconds(Duration d) =>
@@ -208,7 +292,22 @@ class MediaKitBackend implements PlaybackBackend {
       await sub.cancel();
     }
     _subs.clear();
+    await _errors.close();
+    await _logs.close();
     _snapshot.dispose();
     await player.dispose();
   }
+}
+
+/// The best human-readable name for a track, never empty: the title, with
+/// the language added when the title does not already say it.
+String trackLabel(String? title, String? language, String id) {
+  final t = title?.trim();
+  final l = language?.trim();
+  if (t != null && t.isNotEmpty && l != null && l.isNotEmpty) {
+    return t.toLowerCase().contains(l.toLowerCase()) ? t : '$t ($l)';
+  }
+  if (t != null && t.isNotEmpty) return t;
+  if (l != null && l.isNotEmpty) return l;
+  return 'Track $id';
 }

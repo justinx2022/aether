@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:aether/core/domain/entity/multimedia_item.dart';
+import 'package:aether/core/profile/profile_service.dart';
 import 'package:aether/core/router/app_router.dart';
 import 'package:aether/core/services/notification_service.dart';
 import 'package:aether/features/details/presentation/playback_launcher.dart';
@@ -166,39 +167,47 @@ void main() {
   });
 
   group('no play entry point pushes the player behind the launcher', () {
-    // The add-on sheet and the Continue Watching livestream tap have no
-    // widget test of their own - the first needs four add-on services stood
-    // up, the second a history repository - so the invariant is asserted
-    // against the source: the route is the launcher's to push, because the
-    // launcher is what reads "Default Player".
-    const List<String> files = <String>[
-      'lib/features/addons/presentation/addon_sources_sheet.dart',
-      'lib/features/home/presentation/widgets/continue_watching_card.dart',
-      'lib/features/sources/presentation/plugin_sources_sheet.dart',
-    ];
+    // Asserted against the source because most entry points (Continue
+    // Watching, search, details, downloads) need whole service graphs stood up
+    // to reach the tap. The route is the launcher's to push, because the
+    // launcher is what reads "Default Player". Scanning all of lib/ rather than
+    // a hand-kept list means a new or moved file is covered automatically.
+    const Set<String> allowed = <String>{
+      // Declares the route.
+      'lib/core/router/app_router.dart',
+      // The one place that reads preferredPlayer.
+      'lib/features/details/presentation/playback_launcher.dart',
+      // Developer test streams exercise the built-in player on purpose.
+      'lib/features/settings/presentation/developer_options_screen.dart',
+    };
 
-    for (final String path in files) {
-      test(path, () {
-        final File file = File(path);
-        expect(file.existsSync(), isTrue, reason: 'run from the package root');
-        // Comments may name it; only executable lines are scanned.
-        final List<String> offending = <String>[];
-        final List<String> lines = file.readAsLinesSync();
+    test('only the launcher constructs PlayerRoute', () {
+      final Directory lib = Directory('lib');
+      expect(lib.existsSync(), isTrue, reason: 'run from the package root');
+
+      final RegExp construct = RegExp(r'\bPlayerRoute\(');
+      final List<String> offending = <String>[];
+      for (final FileSystemEntity entity in lib.listSync(recursive: true)) {
+        if (entity is! File) continue;
+        final String path = entity.path.replaceAll(r'\', '/');
+        if (!path.endsWith('.dart') || path.endsWith('.g.dart')) continue;
+        if (allowed.contains(path)) continue;
+        final List<String> lines = entity.readAsLinesSync();
         for (int i = 0; i < lines.length; i++) {
+          // Comments may name it; only executable lines are scanned.
           if (lines[i].trimLeft().startsWith('//')) continue;
-          if (lines[i].contains('PlayerRoute')) {
-            offending.add('$path:${i + 1}');
-          }
+          if (construct.hasMatch(lines[i])) offending.add('$path:${i + 1}');
         }
-        expect(
-          offending,
-          isEmpty,
-          reason:
-              'pushing PlayerRoute here skips preferredPlayer; hand the '
-              'resolved streams to PlaybackLauncher.playResolved instead',
-        );
-      });
-    }
+      }
+
+      expect(
+        offending,
+        isEmpty,
+        reason:
+            'pushing PlayerRoute here skips preferredPlayer; hand the '
+            'resolved streams to PlaybackLauncher.playResolved instead',
+      );
+    });
   });
 }
 
@@ -232,6 +241,11 @@ Future<_Harness> _pump(WidgetTester tester, {String? preferredPlayer}) async {
   final ProviderContainer container = ProviderContainer(
     overrides: [
       notificationServiceProvider.overrideWithValue(notifications),
+      // No profiles: the maturity gate falls back to 18+ and lets these
+      // unrated test titles through, without needing a storage box.
+      profileControllerProvider.overrideWithBuild(
+        (_, _) => const ProfileState(),
+      ),
       playerSettingsProvider.overrideWithBuild(
         (_, _) => PlayerSettings(preferredPlayer: preferredPlayer),
       ),

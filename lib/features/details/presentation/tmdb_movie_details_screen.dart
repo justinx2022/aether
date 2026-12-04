@@ -25,6 +25,7 @@ import 'widgets/movie_seasons_list.dart';
 import '../../../../shared/widgets/thumbnail_error_placeholder.dart';
 import '../../../../shared/widgets/shimmer_placeholder.dart';
 import '../../../../shared/widgets/cinema_badge.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class TmdbMovieDetailsScreen extends ConsumerStatefulWidget {
   final int movieId;
@@ -494,6 +495,7 @@ class _TmdbMovieDetailsScreenState
                                       )
                                     else
                                       CachedNetworkImage(
+                                        memCacheHeight: decodePx(context, 120),
                                         imageUrl: logoUrl,
                                         width: 280,
                                         height: 120,

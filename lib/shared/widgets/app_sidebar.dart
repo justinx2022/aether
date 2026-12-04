@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,9 +7,10 @@ import 'package:aether/core/utils/layout_constants.dart';
 import '../../core/theme/app_world.dart';
 import '../../core/theme/design_tokens.dart';
 import '../focus/app_focus.dart';
+import 'custom_bottom_nav.dart' show ShellDestination;
 
 /// Global provider to track whether the D-pad/keyboard navigation mode is active.
-/// This prevents cursor hover magnification from fighting with focus magnification,
+/// This prevents cursor hover effects from fighting with focus effects,
 /// especially during focus resets or Alt+Tab.
 class DpadActiveNotifier extends Notifier<bool> {
   @override
@@ -27,478 +26,144 @@ final isDpadActiveProvider = NotifierProvider<DpadActiveNotifier, bool>(
 /// Number of destinations rendered by [AppSidebar].
 const int kSidebarDestinationCount = 5;
 
-/// Piecewise linear mapping for the container size (distance -150 to 150 maps to 40 to 80 to 40)
-double calculateContainerSize(double distance) {
-  final d = distance.clamp(-150.0, 150.0);
-  if (d < 0) {
-    return 40.0 + 40.0 * (1.0 + d / 150.0);
-  } else {
-    return 80.0 - 40.0 * (d / 150.0);
-  }
-}
-
-/// Piecewise linear mapping for the icon size (distance -150 to 150 maps to 20 to 40 to 20)
-double calculateIconSize(double distance) {
-  final d = distance.clamp(-150.0, 150.0);
-  if (d < 0) {
-    return 20.0 + 20.0 * (1.0 + d / 150.0);
-  } else {
-    return 40.0 - 20.0 * (d / 150.0);
-  }
-}
-
+/// The large-screen navigation: a left rail, the way a streaming app on a
+/// television or a desktop window lays it out.
+///
+/// Collapsed it is a column of icons on the black canvas, [collapsedWidth]
+/// wide, and the shell pads its content by exactly that. When the remote
+/// moves onto it (Left from the first card of a row) or a mouse hovers it, it
+/// opens to [expandedWidth] *over* the content - labels beside every icon on
+/// a black-to-transparent wash - so nothing behind it reflows.
+///
+/// D-pad: Up/Down move between destinations, Select/Enter opens one, Right
+/// leaves the rail for the content through ordinary directional traversal.
 class AppSidebar extends ConsumerStatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onItemTapped;
-  final List<FocusNode> focusNodes;
 
   const AppSidebar({
     super.key,
     required this.currentIndex,
     required this.onItemTapped,
-    required this.focusNodes,
   });
+
+  static const double collapsedWidth = LayoutConstants.sidebarWidthCompact;
+  static const double expandedWidth = LayoutConstants.sidebarWidthExpanded;
 
   @override
   ConsumerState<AppSidebar> createState() => _AppSidebarState();
 }
 
 class _AppSidebarState extends ConsumerState<AppSidebar> {
-  late final ValueNotifier<double> _mouseY;
-  int? _focusedIndex;
-
-  @override
-  void initState() {
-    super.initState();
-    _mouseY = ValueNotifier(double.infinity);
-    for (int i = 0; i < widget.focusNodes.length; i++) {
-      widget.focusNodes[i].addListener(_onFocusChanged);
-    }
-  }
+  late final List<FocusNode> _nodes = List.generate(
+    kSidebarDestinationCount,
+    (i) => FocusNode(debugLabel: 'shell-rail-$i'),
+  );
+  bool _hasFocus = false;
+  bool _hovered = false;
 
   @override
   void dispose() {
-    _mouseY.dispose();
-    for (int i = 0; i < widget.focusNodes.length; i++) {
-      widget.focusNodes[i].removeListener(_onFocusChanged);
+    for (final node in _nodes) {
+      node.dispose();
     }
     super.dispose();
   }
 
-  @override
-  void didUpdateWidget(AppSidebar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.focusNodes != widget.focusNodes) {
-      for (final node in oldWidget.focusNodes) {
-        node.removeListener(_onFocusChanged);
-      }
-      for (final node in widget.focusNodes) {
-        node.addListener(_onFocusChanged);
-      }
-    }
-  }
-
-  void _onFocusChanged() {
-    if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      int? currentFocused;
-      for (int i = 0; i < widget.focusNodes.length; i++) {
-        if (widget.focusNodes[i].hasFocus) {
-          currentFocused = i;
-          break;
-        }
-      }
-      if (_focusedIndex != currentFocused) {
-        setState(() {
-          _focusedIndex = currentFocused;
-          // If focus changed and mouse is not hovering, we are in D-pad mode!
-          if (currentFocused != null && _mouseY.value == double.infinity) {
-            ref
-                .read<DpadActiveNotifier>(isDpadActiveProvider.notifier)
-                .set(true);
-          }
-        });
-      }
-    });
-  }
-
-  BoxDecoration _dockSurface(AppWorldColors world, BorderRadius radius) {
-    return BoxDecoration(
-      color: world.elevated,
-      borderRadius: radius,
-      border: Border.all(color: world.hairline),
-    );
-  }
+  bool get _expanded => _hasFocus || _hovered;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    // Watch the global D-pad mode provider
-    final isDpadMode = ref.watch<bool>(isDpadActiveProvider);
-
-    final destinations = [
-      (Icons.home_outlined, Icons.home, l10n.home),
-      (Icons.search, Icons.search, l10n.search),
-      (Icons.explore_outlined, Icons.explore, l10n.explore),
-      (Icons.video_library_outlined, Icons.video_library, l10n.library),
-      (Icons.settings_outlined, Icons.settings, l10n.settings),
-    ];
+    final destinations = ShellDestination.all(AppLocalizations.of(context)!);
     assert(
       destinations.length == kSidebarDestinationCount,
       'kSidebarDestinationCount must match the destinations list length',
     );
-    assert(
-      widget.focusNodes.length == destinations.length,
-      'Sidebar focusNodes count must match destinations count',
-    );
-
-    // Fixed width container (w-16 -> 64px)
-    const double dockWidth = 64.0;
-
-    // Static unscaled Y coordinates of the item centers for calculating distance
-    // Top padding = 16.0, Item base size = 40.0, Gap = 16.0
-    const unscaledCenters = [36.0, 92.0, 148.0, 204.0, 260.0];
-
-    // The dock is the app's signature floating chrome: a solid elevated
-    // surface, one hairline edge, and a soft shadow. The radius and edge come
-    // from the shared tokens so it matches every other panel.
     final world = AppWorldTokens.colorsOf(context);
-    final dockRadius = BorderRadius.circular(AppRadius.xl);
+    final reduced = AppMotion.reduced(context);
+    final duration = reduced ? Duration.zero : AppMotion.base;
 
-    return Material(
-      color: Colors.transparent,
-      clipBehavior: Clip.none,
-      child: Container(
-        width: LayoutConstants.sidebarWidthCompact, // 80.0
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        child: ValueListenableBuilder<double>(
-          valueListenable: _mouseY,
-          builder: (context, mouseYValue, child) {
-            // 1. Calculate individual target sizes dynamically based on distance
-            final itemSizes = List<double>.filled(destinations.length, 40.0);
-            final iconSizes = List<double>.filled(destinations.length, 20.0);
-
-            for (int i = 0; i < destinations.length; i++) {
-              double distance = 150.0;
-              if (mouseYValue != double.infinity) {
-                distance = mouseYValue - unscaledCenters[i];
-              } else if (_focusedIndex != null && isDpadMode) {
-                final diff = (i - _focusedIndex!).abs();
-                if (diff == 0) {
-                  distance = 0.0;
-                } else if (diff == 1) {
-                  distance = 56.0; // Spacing matches unhovered column gap
-                }
-              }
-              itemSizes[i] = calculateContainerSize(distance);
-              iconSizes[i] = calculateIconSize(distance);
-            }
-
-            // 2. Calculate dynamic positioning (tops) and total dock height to avoid overlaps
-            final tops = List<double>.filled(destinations.length, 0.0);
-            tops[0] = 16.0; // Top padding
-            for (int i = 1; i < destinations.length; i++) {
-              tops[i] =
-                  tops[i - 1] +
-                  itemSizes[i - 1] +
-                  16.0; // Dynamic height + 16.0px gap
-            }
-            final double dynamicDockHeight =
-                tops[destinations.length - 1] +
-                itemSizes[destinations.length - 1] +
-                16.0;
-
-            // The MouseRegion tracks coordinates only within the active size of the dock
-            return MouseRegion(
-              onHover: (event) {
-                _mouseY.value = event.localPosition.dy;
-                if (ref.read<bool>(isDpadActiveProvider)) {
-                  ref
-                      .read<DpadActiveNotifier>(isDpadActiveProvider.notifier)
-                      .set(false);
-                }
-              },
-              onExit: (_) {
-                _mouseY.value = double.infinity;
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 350),
-                curve: const _AceternitySpringCurve(),
-                width: dockWidth,
-                height: dynamicDockHeight, // Dynamic height scales on the spring curve!
-                clipBehavior: Clip.none,
-                decoration: BoxDecoration(
-                  borderRadius: dockRadius,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: isDark ? 0.38 : 0.10,
-                      ),
-                      blurRadius: 24,
-                      spreadRadius: 0,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    // The pane itself, on its own layer so the tooltips and
-                    // the magnified items may still overflow the dock.
-                    Positioned.fill(
-                      child: ClipRRect(
-                        borderRadius: dockRadius,
-                        child: DecoratedBox(
-                          decoration: _dockSurface(world, dockRadius),
-                        ),
-                      ),
-                    ),
-                    ...List.generate(destinations.length, (i) {
-                      final (outlinedIcon, filledIcon, label) = destinations[i];
-                      final isSelected = widget.currentIndex == i;
-
-                      return AnimatedPositioned(
-                        key: ValueKey('dock_item_$i'),
-                        duration: const Duration(milliseconds: 350),
-                        curve: const _AceternitySpringCurve(),
-                        left: 12.0, // Fixed left baseline anchors growth horizontally to the right
-                        top: tops[i],
-                        width: itemSizes[i],
-                        height: itemSizes[i],
-                        child: _SidebarDockItem(
-                          focusNode: widget.focusNodes[i],
-                          icon: isSelected ? filledIcon : outlinedIcon,
-                          label: label,
-                          isSelected: isSelected,
-                          iconSize: iconSizes[i],
-                          onTap: () => widget.onItemTapped(i),
-                          index: i,
-                          focusNodes: widget.focusNodes,
-                          isDpadMode: isDpadMode,
-                        ),
-                      );
-                    }),
-                  ],
-                ),
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (focused) {
+          if (focused == _hasFocus) return;
+          setState(() => _hasFocus = focused);
+        },
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: AnimatedContainer(
+            duration: duration,
+            curve: AppMotion.standard,
+            width: _expanded
+                ? AppSidebar.expandedWidth
+                : AppSidebar.collapsedWidth,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: _expanded
+                    ? [
+                        world.background,
+                        world.background.withValues(alpha: 0.94),
+                        world.background.withValues(alpha: 0.0),
+                      ]
+                    : [
+                        world.background,
+                        world.background,
+                        world.background.withValues(alpha: 0.0),
+                      ],
+                stops: _expanded
+                    ? const [0.0, 0.72, 1.0]
+                    : const [0.0, 0.85, 1.0],
               ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _SidebarDockItem extends ConsumerStatefulWidget {
-  final FocusNode focusNode;
-  final IconData icon;
-  final String label;
-  final bool isSelected;
-  final double iconSize;
-  final VoidCallback onTap;
-  final int index;
-  final List<FocusNode> focusNodes;
-  final bool isDpadMode;
-
-  const _SidebarDockItem({
-    required this.focusNode,
-    required this.icon,
-    required this.label,
-    required this.isSelected,
-    required this.iconSize,
-    required this.onTap,
-    required this.index,
-    required this.focusNodes,
-    required this.isDpadMode,
-  });
-
-  @override
-  ConsumerState<_SidebarDockItem> createState() => _SidebarDockItemState();
-}
-
-class _SidebarDockItemState extends ConsumerState<_SidebarDockItem> {
-  bool _isFocused = false;
-  bool _isHovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final world = AppWorldTokens.colorsOf(context);
-
-    // The selected destination is the world's accent; the rest are neutral,
-    // so the dock reads as one rail with a current place in it rather than
-    // five tinted buttons.
-    final itemBgColor = widget.isSelected
-        ? world.accent.withValues(alpha: world.isDark ? 0.18 : 0.14)
-        : world.textPrimary.withValues(alpha: world.isDark ? 0.06 : 0.05);
-    final iconColor = widget.isSelected ? world.accent : world.textSecondary;
-
-    // Tooltips are glass too, so a label hovering beside the dock belongs to
-    // the same material as the dock.
-    final tooltipBgColor = world.elevated;
-    final tooltipBorderColor = world.divider;
-    final tooltipTextColor = world.textPrimary;
-
-    final showFocus = showFocusIndicator(context, _isFocused);
-    final showTooltip = _isHovered || (_isFocused && widget.isDpadMode);
-
-    return Focus(
-      focusNode: widget.focusNode,
-      onFocusChange: (focused) {
-        setState(() => _isFocused = focused);
-      },
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent || event is KeyRepeatEvent) {
-          ref.read<DpadActiveNotifier>(isDpadActiveProvider.notifier).set(true);
-          if (event.logicalKey == LogicalKeyboardKey.select ||
-              event.logicalKey == LogicalKeyboardKey.enter ||
-              event.logicalKey == LogicalKeyboardKey.space) {
-            if (event is KeyDownEvent) {
-              widget.onTap();
-            }
-            return KeyEventResult.handled;
-          }
-          if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-            if (widget.index < widget.focusNodes.length - 1) {
-              widget.focusNodes[widget.index + 1].requestFocus();
-              return KeyEventResult.handled;
-            }
-          }
-          if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-            if (widget.index > 0) {
-              widget.focusNodes[widget.index - 1].requestFocus();
-              return KeyEventResult.handled;
-            }
-          }
-        }
-        return KeyEventResult.ignored;
-      },
-      child: MouseRegion(
-        onEnter: (_) {
-          setState(() => _isHovered = true);
-        },
-        onExit: (_) {
-          setState(() => _isHovered = false);
-        },
-        cursor: SystemMouseCursors.click,
-        child: SizedBox.expand(
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.centerLeft, // Centered to the left edge of the animated positioned widget
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final size = constraints.maxHeight;
-                        return AnimatedContainer(
-                          duration: AppFocus.duration,
-                          width: size,
-                          height: size,
-                          decoration: BoxDecoration(
-                            color: itemBgColor,
-                            shape: BoxShape.circle,
-                            // The dock used to answer focus with a tooltip and
-                            // nothing else, so on a television the rail showed
-                            // a label floating beside five identical circles
-                            // and never said which one the remote was on.
-                            border: AppFocus.border(
-                              context,
-                              focused: showFocus,
-                              outside: true,
-                            ),
-                            boxShadow: AppFocus.shadows(focused: showFocus),
+            ),
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topLeft,
+                minWidth: AppSidebar.expandedWidth,
+                maxWidth: AppSidebar.expandedWidth,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _RailLogo(),
+                      Expanded(
+                        child: Center(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                      for (final (i, d) in destinations.indexed)
+                        FocusTraversalOrder(
+                          order: NumericFocusOrder(i.toDouble()),
+                          child: _RailItem(
+                            focusNode: _nodes[i],
+                            destination: d,
+                            isSelected: i == widget.currentIndex,
+                            showLabel: _expanded,
+                            onTap: () => widget.onItemTapped(i),
+                            onUp: i > 0 ? _nodes[i - 1].requestFocus : null,
+                            onDown: i < _nodes.length - 1
+                                ? _nodes[i + 1].requestFocus
+                                : null,
                           ),
-                          child: GestureDetector(
-                            onTap: () {
-                              widget.focusNode.requestFocus();
-                              widget.onTap();
-                            },
-                            child: Container(
-                              color: Colors.transparent,
-                              alignment: Alignment.center,
-                              child: TweenAnimationBuilder<double>(
-                                duration: const Duration(milliseconds: 350),
-                                curve: const _AceternitySpringCurve(),
-                                tween: Tween<double>(end: widget.iconSize),
-                                builder: (context, animatedIconSize, child) {
-                                  return Icon(
-                                    widget.icon,
-                                    color: iconColor,
-                                    size: animatedIconSize, // Dynamic font size animated on the spring curve
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(
-                      width: 12.0,
-                    ), // Constant gap of 12.0px between badge and tooltip!
-                    IgnorePointer(
-                      child: AnimatedOpacity(
-                        opacity: showTooltip ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 150),
-                        curve: Curves.easeOut,
-                        child: TweenAnimationBuilder<double>(
-                          duration: const Duration(milliseconds: 150),
-                          curve: Curves.easeOut,
-                          tween: Tween<double>(end: showTooltip ? 0.0 : 8.0),
-                          builder: (context, xOffset, child) {
-                            return Transform.translate(
-                              offset: Offset(xOffset, 0.0),
-                              child: child,
-                            );
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: tooltipBgColor,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: tooltipBorderColor,
-                                width: 1.0,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.25),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 3),
-                                ),
+                        ),
                               ],
                             ),
-                            child: Text(
-                              widget.label,
-                              style: TextStyle(
-                                color: tooltipTextColor,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 36),
+                    ],
+                  ),
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -506,21 +171,185 @@ class _SidebarDockItemState extends ConsumerState<_SidebarDockItem> {
   }
 }
 
-/// Custom spring curve that solves the exact step-response equation of:
-/// mass: 0.1, stiffness: 150, damping: 12
-class _AceternitySpringCurve extends Curve {
-  const _AceternitySpringCurve();
+/// Aether's own mark at the top of the rail.
+class _RailLogo extends StatelessWidget {
+  const _RailLogo();
 
   @override
-  double transformInternal(double t) {
-    if (t == 0.0) return 0.0;
-    if (t == 1.0) return 1.0;
-    // Map normalized t [0, 1] to actual spring time (overdamped settling completes by 0.35s)
-    final double actualT = t * 0.35;
-    final double val =
-        1.0 -
-        1.15465359 * math.exp(-14.1742431 * actualT) +
-        0.15465359 * math.exp(-105.8257569 * actualT);
-    return val.clamp(0.0, 1.0);
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 22),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Image.asset(
+          'assets/images/aether_logo.jpg',
+          width: 36,
+          height: 36,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) =>
+              const SizedBox(width: 36, height: 36),
+        ),
+      ),
+    );
+  }
+}
+
+class _RailItem extends ConsumerStatefulWidget {
+  final FocusNode focusNode;
+  final ShellDestination destination;
+  final bool isSelected;
+  final bool showLabel;
+  final VoidCallback onTap;
+  final VoidCallback? onUp;
+  final VoidCallback? onDown;
+
+  const _RailItem({
+    required this.focusNode,
+    required this.destination,
+    required this.isSelected,
+    required this.showLabel,
+    required this.onTap,
+    this.onUp,
+    this.onDown,
+  });
+
+  @override
+  ConsumerState<_RailItem> createState() => _RailItemState();
+}
+
+class _RailItemState extends ConsumerState<_RailItem> {
+  bool _isFocused = false;
+  bool _isHovered = false;
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    ref.read<DpadActiveNotifier>(isDpadActiveProvider.notifier).set(true);
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.gameButtonA) {
+      if (event is KeyDownEvent) widget.onTap();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      widget.onUp?.call();
+      // Swallowed at the top too: Up off the first destination has nowhere
+      // useful to go and should not wander into the content.
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      widget.onDown?.call();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final world = AppWorldTokens.colorsOf(context);
+    final focused = showFocusIndicator(context, _isFocused);
+
+    // Focused: the streaming rail's white tile with black content - the one
+    // thing on screen the remote is pointing at. Selected: full-strength
+    // white with the accent mark. Everything else is secondary grey.
+    final Color fill;
+    final Color fg;
+    if (focused) {
+      fill = world.textPrimary;
+      fg = world.background;
+    } else if (_isHovered) {
+      fill = world.elevatedHigh;
+      fg = world.textPrimary;
+    } else {
+      fill = Colors.transparent;
+      fg = widget.isSelected ? world.textPrimary : world.textSecondary;
+    }
+
+    return Semantics(
+      button: true,
+      selected: widget.isSelected,
+      label: widget.destination.label,
+      excludeSemantics: true,
+      child: Focus(
+        focusNode: widget.focusNode,
+        onFocusChange: (f) => setState(() => _isFocused = f),
+        onKeyEvent: _onKey,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _isHovered = true),
+          onExit: (_) => setState(() => _isHovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              widget.focusNode.requestFocus();
+              widget.onTap();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: AnimatedContainer(
+                duration: AppFocus.duration,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: BorderRadius.circular(AppRadius.button),
+                ),
+                child: Row(
+                  children: [
+                    // The current destination's mark: a short accent bar on
+                    // the rail's inner edge, visible collapsed or open.
+                    AnimatedContainer(
+                      duration: AppMotion.base,
+                      width: 3,
+                      height: widget.isSelected && !focused ? 20 : 0,
+                      margin: const EdgeInsets.only(left: 2),
+                      decoration: BoxDecoration(
+                        color: world.accent,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 51,
+                      child: Icon(
+                        widget.isSelected
+                            ? widget.destination.selectedIcon
+                            : widget.destination.icon,
+                        color: fg,
+                        size: 26,
+                      ),
+                    ),
+                    Expanded(
+                      child: AnimatedOpacity(
+                        duration: AppMotion.fast,
+                        opacity: widget.showLabel ? 1 : 0,
+                        child: Text(
+                          widget.destination.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.fade,
+                          softWrap: false,
+                          style: TextStyle(
+                            color: fg,
+                            fontSize: 17,
+                            fontWeight: widget.isSelected || focused
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

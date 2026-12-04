@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../domain/entity/multimedia_item.dart';
+import '../logger/app_logger.dart';
+import '../../features/player/domain/launch_gate.dart';
 import '../../features/player/domain/stream_resolver.dart';
 import 'torrent_service.dart';
 
@@ -16,11 +18,22 @@ class StreamPrewarmer {
 
   static final StreamPrewarmer instance = StreamPrewarmer._();
 
-  static const Duration _entryTtl = Duration(minutes: 3);
+  /// How long resolved links are reused.
+  ///
+  /// Long enough to cover reading a synopsis or watching a trailer before
+  /// pressing Play. Links carry expiring tokens, so this is bounded, and a
+  /// list that fails outright is dropped at once through [invalidate].
+  static const Duration _entryTtl = Duration(minutes: 10);
   static const int _maxEntries = 8;
 
+  /// How long Play waits on a lookup already running before starting its own.
+  ///
+  /// Just above the plugin's slowest extractor timeout (8 s): past that the
+  /// lookup has failed in a way a second one would repeat.
+  static const Duration kInFlightWait = Duration(seconds: 9);
+
   final Map<String, _PrewarmedEntry> _prewarmedStreams = {};
-  final Set<String> _inFlight = {};
+  final Map<String, Future<ResolvedPlayback?>> _inFlight = {};
   CancellationToken? _activeTorrentPrewarmToken;
 
   /// Whether candidate streams have already been resolved and verified for [targetUrl].
@@ -28,13 +41,52 @@ class StreamPrewarmer {
 
   /// Retrieves the pre-warmed playback session if available.
   ResolvedPlayback? getPrewarmed(String targetUrl) {
-    final entry = _prewarmedStreams[targetUrl];
+    final key = playbackCacheKey(targetUrl);
+    final entry = _prewarmedStreams[key];
     if (entry == null) return null;
     if (DateTime.now().difference(entry.createdAt) >= _entryTtl) {
-      _prewarmedStreams.remove(targetUrl);
+      _prewarmedStreams.remove(key);
       return null;
     }
     return entry.playback;
+  }
+
+  /// The pre-warmed playback for [targetUrl], waiting up to [maxWait] for a
+  /// lookup that is still running.
+  ///
+  /// Play is often pressed while the details-screen lookup is still in
+  /// flight. Without this the player started a second, identical lookup from
+  /// scratch and the first one's work was thrown away. Returns null when there
+  /// is nothing cached or in flight, or the lookup fails or overruns.
+  Future<ResolvedPlayback?> awaitPrewarmed(
+    String targetUrl, {
+    Duration maxWait = kInFlightWait,
+  }) async {
+    final ready = getPrewarmed(targetUrl);
+    if (ready != null) return ready;
+    final pending = _inFlight[playbackCacheKey(targetUrl)];
+    if (pending == null) return null;
+    try {
+      return await pending.timeout(maxWait, onTimeout: () => null);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Whether a lookup for [targetUrl] is running right now.
+  bool isInFlight(String targetUrl) =>
+      _inFlight.containsKey(playbackCacheKey(targetUrl));
+
+  /// A short fingerprint of [targetUrl]'s cache key, for the log: two lines
+  /// about the same episode show the same value.
+  static String fingerprint(String targetUrl) => playbackCacheKey(
+    targetUrl,
+  ).hashCode.toUnsigned(32).toRadixString(16);
+
+  /// Drops the cached links for [targetUrl], e.g. after every one of them
+  /// failed to play, so a retry resolves fresh links instead of the dead ones.
+  void invalidate(String targetUrl) {
+    _prewarmedStreams.remove(playbackCacheKey(targetUrl));
   }
 
   /// Cancels any active background torrent pre-warming to yield network/CPU to active playback.
@@ -103,14 +155,29 @@ class StreamPrewarmer {
     required ProviderReader read,
     Episode? episode,
   }) async {
+    final key = playbackCacheKey(targetUrl);
     if (targetUrl.isEmpty ||
-        _inFlight.contains(targetUrl) ||
+        _inFlight.containsKey(key) ||
         getPrewarmed(targetUrl) != null) {
       return;
     }
 
-    _inFlight.add(targetUrl);
+    final lookup = _resolve(item: item, targetUrl: targetUrl, read: read);
+    _inFlight[key] = lookup;
+    try {
+      await lookup;
+    } finally {
+      _inFlight.removeWhere((k, v) => k == key && identical(v, lookup));
+    }
+  }
 
+  /// Resolves [targetUrl] and caches the result. Never throws: a failed
+  /// lookup completes with null, so a caller awaiting it falls back cleanly.
+  Future<ResolvedPlayback?> _resolve({
+    required MultimediaItem item,
+    required String targetUrl,
+    required ProviderReader read,
+  }) async {
     try {
       final resolved = await resolvePlayback(
         read: read,
@@ -120,7 +187,11 @@ class StreamPrewarmer {
 
       if (resolved.streams.isNotEmpty) {
         _pruneExpired();
-        _prewarmedStreams[targetUrl] = _PrewarmedEntry(
+        talker.info(
+          '[perf] prewarm · stored key=${fingerprint(targetUrl)} '
+          'streams=${resolved.streams.length}',
+        );
+        _prewarmedStreams[playbackCacheKey(targetUrl)] = _PrewarmedEntry(
           playback: resolved,
           createdAt: DateTime.now(),
         );
@@ -134,13 +205,17 @@ class StreamPrewarmer {
             'for ${resolved.selected.providerName}',
           );
         }
+        return resolved;
       }
+      talker.info(
+        '[perf] prewarm · empty key=${fingerprint(targetUrl)} (nothing stored)',
+      );
+      return null;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[PREWARMER] Could not prewarm sources (${e.runtimeType})');
       }
-    } finally {
-      _inFlight.remove(targetUrl);
+      return null;
     }
   }
 

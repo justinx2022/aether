@@ -311,27 +311,21 @@ class _ContinueWatchingCardState extends ConsumerState<ContinueWatchingCard> {
               : null;
 
           final videoUrl = historyItem.lastEpisodeUrl ?? item.url;
-          final cachedStream = historyItem.lastStreamUrl;
-          final preloaded = (cachedStream != null && cachedStream.isNotEmpty)
-              ? [
-                  StreamResult(
-                    url: cachedStream,
-                    source: item.provider ?? 'Auto',
-                    providerName: item.provider ?? 'Auto',
-                    headers: const {},
-                  ),
-                ]
-              : null;
-
+          // Resolve again rather than replay the history's last stream URL.
+          // That URL was stored bare - no headers - and as the only source:
+          // links whose CDN needs the site's Origin/Referer (JC2) were refused
+          // at once, tokens that had expired (Polaris lasts an hour) the same,
+          // and with nothing else in the list the player had nowhere to go.
+          // The normal path reuses a prewarmed or sidecar-cached lookup, so a
+          // recent title still starts quickly.
           unawaited(
             ref
                 .read(playbackLauncherProvider)
-                .playResolved(
+                .play(
                   context,
-                  item: itemToLaunch,
-                  videoUrl: videoUrl,
+                  videoUrl,
+                  baseItem: itemToLaunch,
                   episode: episode,
-                  streams: preloaded ?? const <StreamResult>[],
                 ),
           );
           return;

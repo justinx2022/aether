@@ -162,11 +162,11 @@ class _MediaHorizontalListState extends State<MediaHorizontalList> {
         : LayoutConstants.spacingMd;
 
     final double cardWidth = isDesktop
-        ? (_isPortrait ? 200.0 : 300.0)
-        : (_isPortrait ? 130.0 : 200.0);
+        ? (_isPortrait ? 190.0 : 300.0)
+        : (_isPortrait ? 116.0 : 200.0);
 
     final double imageHeight = cardWidth / (_isPortrait ? (2 / 3) : (16 / 9));
-    final double listHeight = imageHeight + 40.0;
+    final double listHeight = imageHeight + 38.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,8 +214,8 @@ class _MediaHorizontalListState extends State<MediaHorizontalList> {
           child: Builder(
             builder: (context) {
               final double spacing = isDesktop
-                  ? LayoutConstants.spacingLg
-                  : LayoutConstants.spacingSm;
+                  ? LayoutConstants.spacingXs + 2
+                  : LayoutConstants.spacingXs;
 
               return ListView.builder(
                 controller: _scrollController,

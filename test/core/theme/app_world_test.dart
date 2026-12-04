@@ -24,13 +24,15 @@ void main() {
       expect(kSkyDark.divider, const Color(0xFF262626));
     });
 
-    test('GROUND at night', () {
-      expect(kGroundDark.background, const Color(0xFF151614));
-      expect(kGroundDark.elevated, const Color(0xFF232320));
-      expect(kGroundDark.accent, const Color(0xFFC4A477));
-      expect(kGroundDark.textPrimary, const Color(0xFFF1EDE5));
-      expect(kGroundDark.textSecondary, const Color(0xFFAAA69D));
-      expect(kGroundDark.divider, const Color(0xFF393832));
+    test('GROUND at night is the same black canvas as SKY', () {
+      // The streaming redesign paints the whole app on one true-black page
+      // under one red; only daylight keeps GROUND's warm paper.
+      expect(kGroundDark.background, const Color(0xFF000000));
+      expect(kGroundDark.elevated, kSkyDark.elevated);
+      expect(kGroundDark.accent, kSkyDark.accent);
+      expect(kGroundDark.textPrimary, kSkyDark.textPrimary);
+      expect(kGroundDark.textSecondary, kSkyDark.textSecondary);
+      expect(kGroundDark.divider, kSkyDark.divider);
     });
 
     test('daylight keeps the family rather than turning grey', () {
@@ -138,11 +140,11 @@ void main() {
         greaterThan(top.b),
         reason: 'SKY stays red at the top: the mark is the only colour',
       );
-      final warm = kGroundDark.pageGradient.colors.first;
+      final warm = kGroundLight.pageGradient.colors.first;
       expect(
         warm.r,
         greaterThan(warm.b),
-        reason: 'GROUND has to stay warm at the top',
+        reason: 'GROUND daylight has to stay warm at the top',
       );
     });
 

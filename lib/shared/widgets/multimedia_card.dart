@@ -54,8 +54,8 @@ class MultimediaCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isDesktop = context.isDesktop;
     final cardWidth = isDesktop
-        ? (isPortrait ? 200.0 : 300.0)
-        : (isPortrait ? 130.0 : 200.0);
+        ? (isPortrait ? 190.0 : 300.0)
+        : (isPortrait ? 116.0 : 200.0);
 
     final titlePosition = ref.watch(
       generalSettingsProvider.select((s) => s.titlePosition),
@@ -146,7 +146,7 @@ class MultimediaCard extends ConsumerWidget {
       color: isInside
           ? world.textPrimary
           : world.textPrimary.withValues(alpha: 0.88),
-      fontSize: isDesktop ? 22 : 14,
+      fontSize: isDesktop ? 15 : 12.5,
       fontWeight: isInside ? FontWeight.w600 : FontWeight.w500,
       letterSpacing: -0.1,
       height: 1.25,
@@ -164,7 +164,7 @@ class MultimediaCard extends ConsumerWidget {
     final hasDate = releaseDate != null && releaseDate!.trim().isNotEmpty;
     final dateTextStyle = TextStyle(
       color: world.textPrimary.withValues(alpha: isInside ? 0.78 : 0.55),
-      fontSize: isDesktop ? 14 : 11,
+      fontSize: isDesktop ? 12.5 : 10.5,
       fontWeight: FontWeight.w500,
       letterSpacing: 0.2,
       height: 1.2,

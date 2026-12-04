@@ -27,6 +27,7 @@ import '../../../../../l10n/generated/app_localizations.dart';
 import '../../widgets/hotstar_player_style.dart';
 import 'player_panel_data.dart';
 import 'player_panel_row.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class PlayerEpisodesTab extends StatelessWidget {
   const PlayerEpisodesTab({
@@ -192,6 +193,7 @@ class _EpisodeThumbnail extends StatelessWidget {
           children: <Widget>[
             if (poster != null && poster.isNotEmpty)
               Image.network(
+                cacheWidth: decodePx(context, 320),
                 poster,
                 fit: BoxFit.cover,
                 // A still that will not load is not worth an error box in a

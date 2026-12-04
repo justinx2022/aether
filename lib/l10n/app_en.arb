@@ -94,6 +94,8 @@
   "viewDetails": "View Details",
   "watchNow": "Watch Now",
   "moreInfo": "More Info",
+  "myList": "My List",
+  "top10Trending": "Top 10 Trending",
   "clearAll": "Clear All",
   "clearAllHistory": "Clear All History",
   "all": "All",
@@ -957,6 +959,66 @@
         "type": "int"
       }
     }
+  },
+  "subtitleAutoTranslate": "Auto-translate",
+  "@subtitleAutoTranslate": {
+    "description": "Row in the player subtitles menu that opens the list of languages to translate the subtitle on screen into."
+  },
+  "subtitleTranslateTo": "Translate subtitles to",
+  "@subtitleTranslateTo": {
+    "description": "Title of the list of languages subtitles can be auto-translated into."
+  },
+  "subtitleTranslateNeedsTrack": "Turn on a subtitle to translate it",
+  "@subtitleTranslateNeedsTrack": {
+    "description": "Shown under Auto-translate while a language is chosen but no subtitle track is on."
+  },
+  "subtitleTranslatePreparing": "Getting the language ready…",
+  "@subtitleTranslatePreparing": {
+    "description": "Shown under Auto-translate while the translator gets ready, e.g. downloading an on-device language model."
+  },
+  "subtitleTranslatingOnDevice": "Translated on this device",
+  "@subtitleTranslatingOnDevice": {
+    "description": "Shown under Auto-translate when subtitles are being translated by an on-device model."
+  },
+  "subtitleTranslatingOnline": "Translated online by Google Translate",
+  "@subtitleTranslatingOnline": {
+    "description": "Shown under Auto-translate when subtitle text is being sent to Google Translate."
+  },
+  "subtitleTranslateOnDeviceNote": "Subtitles are translated on this device. The first time you pick a language, its model (about 30 MB) is downloaded. If this can't be done here, the subtitle text is sent to Google Translate instead.",
+  "@subtitleTranslateOnDeviceNote": {
+    "description": "Explanation at the top of the auto-translate language list on phones and tablets."
+  },
+  "subtitleTranslateOnlineNote": "Subtitle text is sent to Google Translate to be translated, so this needs an internet connection.",
+  "@subtitleTranslateOnlineNote": {
+    "description": "Explanation at the top of the auto-translate language list on devices that can only translate online."
+  },
+  "subtitleTranslateEmbeddedNote": "This subtitle is inside the video, so each line is translated as it appears and may show in its own language for a moment first.",
+  "@subtitleTranslateEmbeddedNote": {
+    "description": "Note in the auto-translate list when the subtitle on is a track embedded in the video, which cannot be translated ahead of time."
+  },
+  "subtitleTranslateErrorDevice": "Translation isn't available on this device",
+  "@subtitleTranslateErrorDevice": {
+    "description": "Auto-translate failure: nothing on the device can translate."
+  },
+  "subtitleTranslateErrorLanguage": "Can't translate between these languages",
+  "@subtitleTranslateErrorLanguage": {
+    "description": "Auto-translate failure: the translator does not support this pair of languages."
+  },
+  "subtitleTranslateErrorUnknownSource": "This subtitle's language is unknown",
+  "@subtitleTranslateErrorUnknownSource": {
+    "description": "Auto-translate failure: the track does not say what language it is in."
+  },
+  "subtitleTranslateErrorOffline": "Couldn't connect - check your internet and try again",
+  "@subtitleTranslateErrorOffline": {
+    "description": "Auto-translate failure: the network could not be reached to translate or download a language model."
+  },
+  "subtitleTranslateErrorBusy": "The translation service is busy - try again later",
+  "@subtitleTranslateErrorBusy": {
+    "description": "Auto-translate failure: the online service refused requests (rate limited)."
+  },
+  "subtitleTranslateErrorFailed": "Translation failed - pick the language again to retry",
+  "@subtitleTranslateErrorFailed": {
+    "description": "Auto-translate failure for any other reason."
   },
   "subtitleDelay": "Subtitle delay",
   "@subtitleDelay": {

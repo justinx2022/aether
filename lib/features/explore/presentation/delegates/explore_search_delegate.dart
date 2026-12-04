@@ -19,6 +19,7 @@ import '../../../../shared/widgets/loading_indicator.dart';
 import '../../../../core/utils/responsive_breakpoints.dart';
 import '../../../../core/domain/entity/multimedia_item.dart';
 import '../../../../shared/widgets/cards_wrapper.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class ExploreSearchDelegate extends SearchDelegate<void> {
   final FocusNode _firstSuggestionFocusNode = FocusNode();
@@ -299,6 +300,7 @@ class _SearchSuggestionsListState
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: CachedNetworkImage(
+          memCacheWidth: decodePx(context, 52),
           imageUrl: posterUrl,
           width: 52,
           height: 76,

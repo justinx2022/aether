@@ -24,20 +24,32 @@ abstract final class AppSpace {
   static const double rail = 28;
 }
 
-/// Corner radii. Netflix × Apple: content sits on confident rounded panels
-/// (a 32 px card, an 18 px tile), while every control is an Apple pill - a
-/// 999 px radius is the shape of a button, never of a panel.
+/// Corner radii. The layout is a streaming service's - dense rows of artwork,
+/// rectangular actions, flat black - with one deliberate difference: nothing
+/// is sharp. Posters and tiles take a soft 10, buttons a 10, panels a 14,
+/// sheets and dialogs a 20. A 999 radius is reserved for chips and avatars;
+/// a primary action is a rounded rectangle, not a pill.
 abstract final class AppRadius {
-  static const double xs = 10;
-  static const double sm = 14;
-  static const double md = 18;
-  static const double lg = 24;
-  static const double xl = 32;
+  static const double xs = 6;
+  static const double sm = 8;
+  static const double md = 10;
+  static const double lg = 14;
+  static const double xl = 20;
   static const double pill = 999;
+
+  /// Play, My List and every other rectangular action.
+  static const double button = 10;
 
   static BorderRadius get card => BorderRadius.circular(md);
   static BorderRadius get panel => BorderRadius.circular(lg);
   static BorderRadius get sheet => BorderRadius.circular(xl);
+  static BorderRadius get action => BorderRadius.circular(button);
+
+  /// A modal bottom sheet: rounded where it meets the page, flush at the
+  /// screen edge.
+  static const BorderRadius sheetTop = BorderRadius.vertical(
+    top: Radius.circular(xl),
+  );
 }
 
 /// Motion. One fast duration for feedback, one for layout changes, one for a

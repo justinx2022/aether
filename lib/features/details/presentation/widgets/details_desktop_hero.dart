@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../../core/domain/entity/multimedia_item.dart';
-import '../../../../core/theme/design_tokens.dart';
 import '../../../../core/utils/image_fallbacks.dart';
 import '../../../../shared/widgets/thumbnail_error_placeholder.dart';
 import '../../../../shared/widgets/expandable_text.dart';
@@ -13,6 +12,7 @@ import 'details_layout_widgets.dart';
 import '../../../../core/services/notification_service.dart';
 
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 /// Immersive desktop/TV hero for non-TMDB details.
 ///
@@ -161,17 +161,13 @@ class DetailsDesktopHero extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // A short accent rule above the title: the same mark
-                      // every rail heading wears, so a title page is
-                      // recognisably part of the same product.
-                      const SectionRule(width: 28),
-                      const SizedBox(height: AppSpace.md),
                       // Logo or Title
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onLongPress: () => _copyAnimeTitle(context, ref),
                         child: displayItem.logoUrl != null
                             ? CachedNetworkImage(
+                              memCacheHeight: decodePx(context, 200),
                                 imageUrl: displayItem.logoUrl!,
                                 height: 200,
                                 alignment: Alignment.centerLeft,

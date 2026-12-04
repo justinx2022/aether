@@ -255,7 +255,17 @@ class ExtensionManager extends _$ExtensionManager {
       final providersToRemove = <AetherProvider>[];
 
       for (final provider in state) {
-        if (!_belongsToInstalled(provider.packageName, installedPackageNames)) {
+        // Parent package for a (possibly synthetic) sub-provider name.
+        final parentPkg = provider.packageName.contains('::')
+            ? provider.packageName.substring(
+                0,
+                provider.packageName.indexOf('::'),
+              )
+            : provider.packageName;
+        // Unload providers whose plugin was uninstalled OR disabled by the
+        // user's per-plugin master switch.
+        if (!_belongsToInstalled(provider.packageName, installedPackageNames) ||
+            !_isPluginEnabled(parentPkg)) {
           providersToRemove.add(provider);
         }
       }
@@ -324,6 +334,15 @@ class ExtensionManager extends _$ExtensionManager {
     return saved == null || saved == 'true';
   }
 
+  /// Returns true if the user has enabled this plugin (default: true).
+  /// The per-plugin master switch (`_plugin_enabled`) governs whether any of
+  /// the plugin's providers are loaded at all.
+  bool _isPluginEnabled(String packageName) {
+    final storage = ref.read(extensionRepositoryProvider);
+    final saved = storage.getExtensionData('$packageName:_plugin_enabled');
+    return saved == null || saved == 'true';
+  }
+
   /// Registers shell providers for a plugin. JS is NOT evaluated here — it is
   /// loaded lazily on the first search/getHome/getDetails/loadStreams call.
   /// Sub-providers sharing the same JS file reuse one shared read Future so the
@@ -334,6 +353,14 @@ class ExtensionManager extends _$ExtensionManager {
   /// the live list, then fan-out into sub-providers exactly like the static path.
   Future<List<AetherProvider>> _loadPlugin(ExtensionPlugin plugin) async {
     if (_engine == null || _storageService == null) return [];
+    if (!_isPluginEnabled(plugin.packageName)) {
+      if (kDebugMode) {
+        debugPrint(
+          "ExtensionManager: ${plugin.packageName} is disabled - skipping load",
+        );
+      }
+      return [];
+    }
     try {
       // A plugin whose JS no longer matches the hash recorded at install is
       // not the code the user agreed to run.

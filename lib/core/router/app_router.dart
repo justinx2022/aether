@@ -19,6 +19,7 @@ import '../../features/details/presentation/tmdb_movie_details_screen.dart';
 import '../../features/explore/presentation/view_all_screen.dart';
 import '../domain/entity/multimedia_item.dart';
 import 'package:aether/shared/widgets/app_scaffold.dart';
+import 'package:aether/shared/widgets/shell_nav_frame.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 import 'package:flutter/foundation.dart';
 import '../logger/app_logger.dart';
@@ -341,7 +342,10 @@ class DetailsRoute extends GoRouteData with $DetailsRoute {
 
   @override
   Widget build(BuildContext context, GoRouterState state) {
-    return DetailsScreen(item: $extra.item, autoPlay: $extra.autoPlay);
+    // Pushed over the shell, but keeps its tab bar or rail.
+    return ShellNavPage(
+      child: DetailsScreen(item: $extra.item, autoPlay: $extra.autoPlay),
+    );
   }
 }
 
@@ -362,12 +366,14 @@ class TmdbDetailsRoute extends GoRouteData with $TmdbDetailsRoute {
 
   @override
   Widget build(BuildContext context, GoRouterState state) {
-    return TmdbMovieDetailsScreen(
-      movieId: movieId,
-      mediaType: mediaType,
-      heroTag: heroTag,
-      placeholderPoster: placeholderPoster,
-      source: source,
+    return ShellNavPage(
+      child: TmdbMovieDetailsScreen(
+        movieId: movieId,
+        mediaType: mediaType,
+        heroTag: heroTag,
+        placeholderPoster: placeholderPoster,
+        source: source,
+      ),
     );
   }
 }
@@ -379,12 +385,14 @@ class ViewAllRoute extends GoRouteData with $ViewAllRoute {
 
   @override
   Widget build(BuildContext context, GoRouterState state) {
-    return ViewAllScreen(
-      title: $extra.title,
-      initialMediaList: $extra.initialMediaList,
-      category: $extra.category,
-      onTap: $extra.onTap,
-      loadMore: $extra.loadMore,
+    return ShellNavPage(
+      child: ViewAllScreen(
+        title: $extra.title,
+        initialMediaList: $extra.initialMediaList,
+        category: $extra.category,
+        onTap: $extra.onTap,
+        loadMore: $extra.loadMore,
+      ),
     );
   }
 }

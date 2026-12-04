@@ -23,6 +23,7 @@
 /// that the update check follows once the launch has settled.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -48,6 +49,7 @@ import 'package:aether/core/services/download_service.dart';
 import 'package:aether/core/storage/storage_service.dart';
 import 'package:aether/features/extensions/providers/extensions_controller.dart';
 import 'package:aether/features/extensions/widgets/extensions_sync_bridge.dart';
+import 'package:aether/core/extensions/services/jc2_sidecar_service.dart';
 import 'package:aether/main.dart';
 
 const String _repoUrl = 'https://example.test/repo.json';
@@ -240,6 +242,7 @@ void main() {
     final ProviderContainer container = ProviderContainer(
       overrides: [
         storageServiceProvider.overrideWithValue(storage),
+        jc2SidecarServiceProvider.overrideWithValue(_NoSidecar()),
         pluginStorageServiceProvider.overrideWithValue(pluginStorage),
         repositoryServiceProvider.overrideWithValue(repos),
         extensionManagerProvider.overrideWith(() => manager),
@@ -278,11 +281,33 @@ void main() {
     return container;
   }
 
+  /// Closes Hive from inside the test body, driving it to completion.
+  ///
+  /// The launch writes to the settings box inside `testWidgets`' fake-async
+  /// zone. Each write's disk I/O finishes on the real event loop, but its
+  /// continuation is queued in the fake zone and only runs when the tester
+  /// pumps. Once the body returns nothing pumps, so `Hive.close()` in tearDown
+  /// waited on the settings box forever and the test hung until the 10-minute
+  /// timeout. Here real time and pumps alternate until the close lands; the
+  /// tearDown close then has nothing left to wait for.
+  Future<void> closeHive(WidgetTester tester) async {
+    bool closed = false;
+    unawaited(Hive.close().then((_) => closed = true));
+    for (int i = 0; i < 200 && !closed; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(closed, isTrue, reason: 'Hive never finished the launch writes');
+  }
+
   /// Lets the two delayed launch tasks (5 s app update, 15 s extension update
   /// check) fire so no timer outlives the test.
   Future<void> settleLaunchTimers(WidgetTester tester) async {
     await tester.pump(const Duration(seconds: 20));
     await tester.pump();
+    await closeHive(tester);
   }
 
   testWidgets(
@@ -363,4 +388,15 @@ void main() {
       await settleLaunchTimers(tester);
     }),
   );
+}
+
+/// The JC2 helper spawns a real `node` process from the app folder - here the
+/// test's temp folder, which Windows then cannot delete. Boot order is what is
+/// under test, not the helper.
+class _NoSidecar extends Jc2SidecarService {
+  @override
+  Future<void> ensureStarted() async {}
+
+  @override
+  Future<void> dispose() async {}
 }

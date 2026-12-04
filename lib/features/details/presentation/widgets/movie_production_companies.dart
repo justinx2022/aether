@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../../../shared/widgets/desktop_scroll_wrapper.dart';
 import '../../../../core/utils/responsive_breakpoints.dart';
 import '../../../../core/models/tmdb_details.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class MovieProductionCompanies extends StatefulWidget {
   final List<TmdbProductionCompany> productionCompanies;
@@ -116,6 +117,7 @@ class _MovieProductionCompaniesState extends State<MovieProductionCompanies> {
       ),
       child: hasLogo
           ? CachedNetworkImage(
+            memCacheHeight: decodePx(context, 20),
               imageUrl: c.logoImageUrl!,
               height: 20,
               fit: BoxFit.contain,
@@ -141,6 +143,7 @@ class _MovieProductionCompaniesState extends State<MovieProductionCompanies> {
       ),
       child: hasLogo
           ? CachedNetworkImage(
+            memCacheWidth: decodePx(context, 100),
               imageUrl: company.logoImageUrl!,
               fit: BoxFit.contain,
               width: 100,

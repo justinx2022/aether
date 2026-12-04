@@ -24,6 +24,7 @@ import 'download_progress_dialog.dart';
 import 'download_management_dialog.dart';
 import '../../../../l10n/generated/app_localizations.dart';
 import '../../../../shared/focus/app_focus.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class EpisodeCard extends HookConsumerWidget {
   final Episode episode;
@@ -575,6 +576,7 @@ class EpisodeCard extends HookConsumerWidget {
             child: AspectRatio(
               aspectRatio: 16 / 9,
               child: CachedNetworkImage(
+                memCacheWidth: decodePx(context, 140),
                 imageUrl: episode.posterUrl ?? '',
                 fit: BoxFit.cover,
                 errorWidget: (context, url, error) =>

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../../shared/focus/app_focus.dart';
 import 'app_world.dart';
+import 'design_tokens.dart';
 import 'theme_presets.dart';
 
 class AppTheme {
@@ -85,16 +86,52 @@ class AppTheme {
   /// handed focus back as a dialog closes - so the ring also asks
   /// [FocusVisibility], the one rule every focus indicator in the app follows.
   /// See `shared/focus/app_focus.dart`.
+  /// Every rectangular action shares one rounded shape: the streaming layout's
+  /// flat buttons, with the corners softened rather than sharp.
+  static const WidgetStatePropertyAll<OutlinedBorder> _actionShape =
+      WidgetStatePropertyAll<OutlinedBorder>(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(AppRadius.button)),
+        ),
+      );
+
+  static const WidgetStatePropertyAll<TextStyle> _actionLabel =
+      WidgetStatePropertyAll<TextStyle>(
+        TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.1,
+        ),
+      );
+
   static FilledButtonThemeData _filledButtonTheme(ColorScheme cs) =>
-      FilledButtonThemeData(style: ButtonStyle(side: AppFocus.buttonSide(cs)));
+      FilledButtonThemeData(
+        style: ButtonStyle(
+          side: AppFocus.buttonSide(cs),
+          shape: _actionShape,
+          textStyle: _actionLabel,
+        ),
+      );
 
   static ElevatedButtonThemeData _elevatedButtonTheme(ColorScheme cs) =>
       ElevatedButtonThemeData(
-        style: ButtonStyle(side: AppFocus.buttonSide(cs)),
+        style: ButtonStyle(
+          side: AppFocus.buttonSide(cs),
+          shape: _actionShape,
+          textStyle: _actionLabel,
+          elevation: const WidgetStatePropertyAll<double>(0),
+        ),
       );
 
   static TextButtonThemeData _textButtonTheme(ColorScheme cs) =>
-      TextButtonThemeData(style: ButtonStyle(side: AppFocus.buttonSide(cs)));
+      TextButtonThemeData(
+        style: ButtonStyle(
+          side: AppFocus.buttonSide(cs),
+          shape: _actionShape,
+          textStyle: _actionLabel,
+        ),
+      );
 
   /// An outlined button already wears a border, so its resolver has to hand
   /// back that border in every state but focused.
@@ -105,6 +142,8 @@ class AppTheme {
             cs,
             unfocused: BorderSide(color: cs.outline),
           ),
+          shape: _actionShape,
+          textStyle: _actionLabel,
         ),
       );
 
@@ -114,7 +153,30 @@ class AppTheme {
   /// Tabs and segmented buttons are ink responses rather than shaped buttons,
   /// so they take the wash instead of the ring.
   static TabBarThemeData _tabBarTheme(ColorScheme cs) =>
-      TabBarThemeData(overlayColor: AppFocus.overlay(cs));
+      TabBarThemeData(
+        overlayColor: AppFocus.overlay(cs),
+        // The streaming tab strip: white for the current tab, grey for the
+        // rest, a short rounded white bar under it, no full-width divider.
+        labelColor: cs.onSurface,
+        unselectedLabelColor: cs.onSurfaceVariant,
+        indicatorColor: cs.onSurface,
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: Colors.transparent,
+        labelStyle: const TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+        ),
+        indicator: UnderlineTabIndicator(
+          borderRadius: BorderRadius.circular(2),
+          borderSide: BorderSide(color: cs.onSurface, width: 3),
+        ),
+      );
 
   static ThemeData createDarkTheme(
     ColorScheme? dynamicScheme, {
@@ -357,6 +419,7 @@ class AppTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: surfaces.dialog,
         surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheet),
         titleTextStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 20,
@@ -368,11 +431,62 @@ class AppTheme {
         backgroundColor: surfaces.sheet,
         surfaceTintColor: Colors.transparent,
         modalBackgroundColor: surfaces.sheet,
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
+        clipBehavior: Clip.antiAlias,
+        showDragHandle: false,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: surfaces.dialog,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.panel),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll<Color>(surfaces.dialog),
+          surfaceTintColor: const WidgetStatePropertyAll<Color>(
+            Colors.transparent,
+          ),
+          shape: WidgetStatePropertyAll<OutlinedBorder>(
+            RoundedRectangleBorder(borderRadius: AppRadius.panel),
+          ),
+        ),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: surfaces.containerHigh,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        textStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 12,
+          color: colorScheme.onSurface,
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.card),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          shape: _actionShape,
+          side: WidgetStatePropertyAll<BorderSide>(
+            BorderSide(color: surfaces.outline),
+          ),
+        ),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: Colors.transparent,
+        indicatorShape: RoundedRectangleBorder(borderRadius: AppRadius.action),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: colorScheme.primary,
+        linearTrackColor: colorScheme.onSurface.withValues(alpha: 0.18),
       ),
       cardTheme: CardThemeData(
         color: surfaces.card,
         surfaceTintColor: Colors.transparent,
         elevation: isDark ? 0 : 1,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.panel),
+        clipBehavior: Clip.antiAlias,
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       ),
 
@@ -413,15 +527,15 @@ class AppTheme {
         filled: true,
         fillColor: surfaces.input,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(isDark ? 16 : 12),
+          borderRadius: BorderRadius.circular(AppRadius.button),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(isDark ? 16 : 12),
+          borderRadius: BorderRadius.circular(AppRadius.button),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(isDark ? 16 : 12),
+          borderRadius: BorderRadius.circular(AppRadius.button),
           borderSide: BorderSide(
             color: colorScheme.primary,
             width: isDark ? 2 : 1.5,
@@ -433,18 +547,33 @@ class AppTheme {
         ),
       ),
 
+      // Streaming filter chips: a hairline-outlined pill on the black page,
+      // filled white with black type once selected.
       chipTheme: ChipThemeData(
-        backgroundColor: surfaces.containerHigh,
+        backgroundColor: Colors.transparent,
         disabledColor: colorScheme.onSurface.withValues(alpha: 0.12),
-        selectedColor: colorScheme.primary.withValues(alpha: 0.15),
-        secondarySelectedColor: colorScheme.primary.withValues(alpha: 0.15),
-        labelStyle: TextStyle(color: colorScheme.onSurface),
-        secondaryLabelStyle: TextStyle(color: colorScheme.primary),
-        checkmarkColor: colorScheme.primary,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide.none,
+        selectedColor: colorScheme.onSurface,
+        secondarySelectedColor: colorScheme.onSurface,
+        labelStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontWeight: FontWeight.w600,
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colorScheme.surface
+                : colorScheme.onSurface,
+          ),
         ),
+        secondaryLabelStyle: TextStyle(color: colorScheme.surface),
+        checkmarkColor: colorScheme.surface,
+        showCheckmark: false,
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? BorderSide(color: colorScheme.onSurface)
+              : BorderSide(
+                  color: colorScheme.onSurface.withValues(alpha: 0.35),
+                ),
+        ),
+        shape: const StadiumBorder(),
       ),
 
       switchTheme: SwitchThemeData(
@@ -472,6 +601,7 @@ class AppTheme {
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: colorScheme.primary,
         foregroundColor: colorScheme.onPrimary,
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.panel),
       ),
 
       splashColor: colorScheme.primary.withValues(alpha: 0.1),

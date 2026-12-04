@@ -146,13 +146,24 @@ Future<CappedHttpResponse> fetchCappedPlainBody(
   );
 }
 
+/// The built-in JC2 plugin resolves wing.st streams through a local Node
+/// sidecar (`jc2-sidecar.js`) on the loopback sidecar ports. Only this plugin
+/// may reach those ports; every other plugin keeps the full SSRF guard.
+const String kSidecarPluginPackageName = 'dev.justin.jc2';
+const Set<int> kSidecarPorts = {8791, 8792, 8793, 8794, 8795};
+
 /// True when the bridge may fetch [url]: `http`/`https` only, and neither the
 /// literal host nor any address it resolves to is this device or its network.
 ///
 /// Plugin JS is untrusted, and a request it can make is a probe of whatever
 /// the phone or TV box can reach: loopback admin sockets, the router, other
 /// LAN hosts.
-Future<bool> _isAllowedPluginUrl(String url) async {
+///
+/// The one carve-out is the JC2 plugin talking to its own local sidecar:
+/// [callerPackage] is the calling plugin's reverse-DNS package name (minted by
+/// Dart, never taken from plugin JS), and only `dev.justin.jc2` may reach the
+/// loopback sidecar ports.
+Future<bool> _isAllowedPluginUrl(String url, {String? callerPackage}) async {
   final uri = Uri.tryParse(url.trim());
   if (uri == null) return false;
   if (uri.scheme != 'http' && uri.scheme != 'https') return false;
@@ -161,7 +172,14 @@ Future<bool> _isAllowedPluginUrl(String url) async {
   if (host.startsWith('[') && host.endsWith(']')) {
     host = host.substring(1, host.length - 1);
   }
-  if (host.isEmpty || host == 'localhost' || host.endsWith('.localhost')) {
+  if (host.isEmpty) return false;
+
+  if (callerPackage == kSidecarPluginPackageName &&
+      _isSidecarHost(host, uri.port)) {
+    return true;
+  }
+
+  if (host == 'localhost' || host.endsWith('.localhost')) {
     return false;
   }
 
@@ -175,6 +193,14 @@ Future<bool> _isAllowedPluginUrl(String url) async {
     // Unresolvable: let the request itself report the failure.
     return true;
   }
+}
+
+/// True for the loopback host on one of the JC2 sidecar ports.
+bool _isSidecarHost(String host, int port) {
+  if (host != '127.0.0.1' && host != '::1' && host != 'localhost') {
+    return false;
+  }
+  return kSidecarPorts.contains(port);
 }
 
 bool _isBlockedIPv4(List<int> raw) {
@@ -479,6 +505,7 @@ class JsEngineService {
               argsJson,
               cancelToken: reqToken,
               callerNamespace: caller?.storageNamespace,
+              callerPackage: caller?.packageName,
             )
             .then((result) {
               _releaseHttpToken(scope, reqToken);
@@ -513,6 +540,7 @@ class JsEngineService {
                   jsonEncode(r),
                   cancelToken: reqToken,
                   callerNamespace: caller?.storageNamespace,
+                  callerPackage: caller?.packageName,
                 ),
               ),
             )
@@ -671,6 +699,9 @@ class JsEngineService {
     // Calling plugin's namespace, threaded through so the CF bypass can
     // scope its WebView cache per plugin. Audit H6 / PR-08d.
     String? callerNamespace,
+    // Calling plugin's reverse-DNS package name (minted by Dart), used to
+    // grant the JC2 plugin its scoped loopback carve-out to the local sidecar.
+    String? callerPackage,
   }) async {
     final requestId =
         'req_${DateTime.now().microsecondsSinceEpoch.toString().substring(10)}';
@@ -681,7 +712,7 @@ class JsEngineService {
       final rawHeaders = req['headers'];
       final body = req['body'];
 
-      if (!await _isAllowedPluginUrl(url)) {
+      if (!await _isAllowedPluginUrl(url, callerPackage: callerPackage)) {
         talker.error('[JS HTTP] Blocked non-public URL ($requestId): $url');
         return {
           'code': 0,

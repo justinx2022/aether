@@ -26,6 +26,7 @@ import "../../../shared/widgets/expandable_text.dart";
 import "../../../shared/widgets/loading_indicator.dart";
 
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class DetailsScreen extends ConsumerStatefulWidget {
   final MultimediaItem item;
@@ -586,95 +587,89 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Hero(
-                    tag: 'poster_${item.url}',
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: CachedNetworkImage(
-                        imageUrl:
-                            AppImageFallbacks.poster(
-                              item.posterUrl,
-                              label: item.title,
-                            ) ??
-                            '',
-                        width: 100,
-                        height: 150,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, _, _) =>
-                            ThumbnailErrorPlaceholder(label: item.title),
+              // The title page reads top to bottom the way a streaming app's
+              // does: the title art, one line of metadata, a full-width Play,
+              // the secondary action under it, the synopsis, then My List.
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onLongPress: () => _copyAnimeTitle(context, item.title),
+                child: item.logoUrl != null
+                    ? CachedNetworkImage(
+                      memCacheHeight: decodePx(context, 72),
+                        imageUrl: item.logoUrl!,
+                        height: 72,
+                        fit: BoxFit.contain,
+                        alignment: Alignment.centerLeft,
+                        errorWidget: (_, _, _) => Text(
+                          item.title,
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      )
+                    : Text(
+                        item.title,
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.5,
+                            ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onLongPress: () =>
-                              _copyAnimeTitle(context, item.title),
-                          child: item.logoUrl != null
-                              ? CachedNetworkImage(
-                                  imageUrl: item.logoUrl!,
-                                  height: 50,
-                                  fit: BoxFit.contain,
-                                  alignment: Alignment.centerLeft,
-                                  errorWidget: (_, _, _) => Text(
-                                    item.title,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineSmall
-                                        ?.copyWith(fontWeight: FontWeight.bold),
-                                  ),
-                                )
-                              : Text(
-                                  item.title,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineMedium
-                                      ?.copyWith(fontWeight: FontWeight.bold),
-                                ),
-                        ),
-                        const SizedBox(height: 8),
-                        MetadataBar(
-                          item: item,
-                          isLoading: detailsState is AsyncLoading,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 10),
+              MetadataBar(
+                item: item,
+                isLoading: detailsState is AsyncLoading,
+              ),
+              const SizedBox(height: 16),
               DetailsActionButtons(
                 item: widget.item,
                 details: details,
                 itemUrl: widget.item.url,
+                vertical: true,
               ),
               if (item.nextAiring != null) ...[
                 const SizedBox(height: 16),
                 NextAiringWidget(nextAiring: item.nextAiring!),
               ],
-              const SizedBox(height: 24),
-              Text(
-                l10n.synopsis,
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               ExpandableText(
                 text: item.description ?? l10n.noDescription,
                 maxLines: 4,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: Theme.of(context).textTheme.bodyMedium?.color,
-                  height: 1.5,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 14.5,
+                  height: 1.45,
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 12),
+              Consumer(
+                builder: (context, ref, _) {
+                  final inList = ref.watch(
+                    libraryProvider.select(
+                      (state) =>
+                          state is LibrarySuccess &&
+                          state.items.any((i) => i.url == widget.item.url),
+                    ),
+                  );
+                  return Row(
+                    children: [
+                      DetailsIconAction(
+                        icon: inList ? Icons.check_rounded : Icons.add_rounded,
+                        label: l10n.myList,
+                        onPressed: () {
+                          final notifier = ref.read(libraryProvider.notifier);
+                          if (inList) {
+                            notifier.removeItem(item.url);
+                          } else {
+                            notifier.addItem(item);
+                          }
+                        },
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 28),
               if (detailsState is AsyncLoading)
                 const Center(child: AppLoadingIndicator())
               else if (detailsState is AsyncError)

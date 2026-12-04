@@ -146,17 +146,11 @@ const AppWorldColors kSkyLight = AppWorldColors(
   divider: Color(0xFFD8D8DD),
 );
 
-/// GROUND at night: warm graphite, champagne accent.
-const AppWorldColors kGroundDark = AppWorldColors(
-  background: Color(0xFF151614),
-  elevated: Color(0xFF232320),
-  elevatedHigh: Color(0xFF2D2D29),
-  accent: Color(0xFFC4A477),
-  onAccent: Color(0xFF151614),
-  textPrimary: Color(0xFFF1EDE5),
-  textSecondary: Color(0xFFAAA69D),
-  divider: Color(0xFF393832),
-);
+/// GROUND at night: the same black canvas as SKY. A streaming app is one
+/// room - the viewer's own shelves sit on the page the catalogue does, under
+/// the same red - so at night the two worlds no longer change temperature.
+/// Daylight keeps GROUND's warm paper below.
+const AppWorldColors kGroundDark = kSkyDark;
 
 /// GROUND in daylight: warm paper, not a cool grey.
 const AppWorldColors kGroundLight = AppWorldColors(

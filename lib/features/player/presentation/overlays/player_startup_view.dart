@@ -22,6 +22,7 @@ import '../../domain/source_row_status.dart';
 import '../widgets/player_control_components.dart' show PlayerBackButtonSlot;
 import 'panel/player_panel_labels.dart'
     show sourcePlayStateLabel, sourceReachabilityLabel;
+import 'package:aether/core/performance/image_decode.dart';
 
 /// One row of the source list: what the reachability check found, and how
 /// playing the source went - two facts, shown in two columns, never merged.
@@ -65,6 +66,8 @@ class PlayerStartupView extends StatefulWidget {
     this.currentIndex,
     this.failed = false,
     this.onRetry,
+    this.onSwitchEngine,
+    this.switchEngineLabel,
     this.onDiveIn,
     this.onDoubleClick,
     this.isTv = false,
@@ -110,6 +113,13 @@ class PlayerStartupView extends StatefulWidget {
   final ValueChanged<int> onPick;
   final VoidCallback onBack;
   final VoidCallback? onRetry;
+
+  /// Moves the playback to the other engine from the failed frame. Null when
+  /// there is no other engine to offer.
+  final VoidCallback? onSwitchEngine;
+
+  /// What the engine-switch button says, e.g. "Try the VLC engine".
+  final String? switchEngineLabel;
 
   final VoidCallback? onDiveIn;
 
@@ -469,6 +479,24 @@ class _PlayerStartupViewState extends State<PlayerStartupView>
             ),
           ),
         ],
+        if (widget.failed && widget.onSwitchEngine != null) ...[
+          const SizedBox(height: 12),
+          CustomButton(
+            isPrimary: false,
+            onPressed: widget.onSwitchEngine,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.swap_horiz_rounded, size: 18),
+                  const SizedBox(width: 8),
+                  Text(widget.switchEngineLabel ?? ''),
+                ],
+              ),
+            ),
+          ),
+        ],
         if (showDetails && widget.rows.isNotEmpty) ...[
           const SizedBox(height: 18),
           Flexible(
@@ -503,6 +531,7 @@ class _Logo extends StatelessWidget {
       );
     }
     return CachedNetworkImage(
+      memCacheHeight: decodePx(context, height),
       imageUrl: url,
       height: height,
       fit: BoxFit.contain,

@@ -527,6 +527,135 @@ void main() {
     });
   });
 
+  group('the JC2 sidecar carve-out', () {
+    // The JC2 plugin resolves wing.st playlists through a local Node sidecar
+    // on the loopback sidecar ports. The SSRF guard blocks every loopback
+    // address for every plugin — except dev.justin.jc2 on exactly those
+    // ports. These drive the real `_handleHttp` dispatch: an allowed request
+    // reaches the adapter, a blocked one answers with the "blocked" error and
+    // never touches the wire.
+    test('dev.justin.jc2 may reach the loopback sidecar port', () async {
+      final token = engine.mintBridgeToken(
+        namespace: 'dev_justin_jc2__sub1',
+        packageName: 'dev.justin.jc2',
+      );
+
+      engine.handleWorkerMessage(
+        _bridgeMsg(
+          bid: 1,
+          channel: 'http_request',
+          iid: 'cb_0',
+          args: {
+            'id': 'http_jc2',
+            '__ssTok': token,
+            'method': 'GET',
+            'url': 'http://127.0.0.1:8791/resolve?kind=movie&tmdb=550',
+          },
+        ),
+      );
+      await _awaitStarted(adapter, 1);
+
+      expect(
+        adapter.urls,
+        contains('http://127.0.0.1:8791/resolve?kind=movie&tmdb=550'),
+        reason: 'the JC2 plugin\'s own sidecar request was blocked by the '
+            'SSRF guard',
+      );
+      expect(worker.hasReplyFor('http_jc2'), isFalse);
+    });
+
+    test('another plugin cannot reach the sidecar port', () async {
+      final token = engine.mintBridgeToken(
+        namespace: 'com_evil__sub1',
+        packageName: 'com.evil',
+      );
+
+      engine.handleWorkerMessage(
+        _bridgeMsg(
+          bid: 1,
+          channel: 'http_request',
+          iid: 'cb_0',
+          args: {
+            'id': 'http_evil',
+            '__ssTok': token,
+            'method': 'GET',
+            'url': 'http://127.0.0.1:8791/resolve?kind=movie&tmdb=550',
+          },
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(
+        adapter.started,
+        0,
+        reason: 'a non-JC2 plugin reached the sidecar port',
+      );
+      final reply = worker.replyFor('http_evil') as Map<dynamic, dynamic>?;
+      expect(reply, isNotNull, reason: 'the blocked request got no reply');
+      expect(reply!['error'], contains('blocked'));
+    });
+
+    test('dev.justin.jc2 may not reach loopback on a non-sidecar port',
+        () async {
+      final token = engine.mintBridgeToken(
+        namespace: 'dev_justin_jc2__sub1',
+        packageName: 'dev.justin.jc2',
+      );
+
+      engine.handleWorkerMessage(
+        _bridgeMsg(
+          bid: 1,
+          channel: 'http_request',
+          iid: 'cb_0',
+          args: {
+            'id': 'http_naughty',
+            '__ssTok': token,
+            'method': 'GET',
+            'url': 'http://127.0.0.1:8080/admin',
+          },
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(
+        adapter.started,
+        0,
+        reason: 'the JC2 carve-out leaked to a non-sidecar port',
+      );
+      final reply = worker.replyFor('http_naughty') as Map<dynamic, dynamic>?;
+      expect(reply, isNotNull, reason: 'the blocked request got no reply');
+      expect(reply!['error'], contains('blocked'));
+    });
+
+    test('dev.justin.jc2 may not reach a public host through a sidecar port',
+        () async {
+      final token = engine.mintBridgeToken(
+        namespace: 'dev_justin_jc2__sub1',
+        packageName: 'dev.justin.jc2',
+      );
+
+      engine.handleWorkerMessage(
+        _bridgeMsg(
+          bid: 1,
+          channel: 'http_request',
+          iid: 'cb_0',
+          args: {
+            'id': 'http_not_sidecar',
+            '__ssTok': token,
+            'method': 'GET',
+            // A literal public IP (no DNS round-trip) on a sidecar port: the
+            // carve-out names loopback hosts only, so this is a normal,
+            // allowed request — it reaches the wire.
+            'url': 'http://8.8.8.8:8791/resolve',
+          },
+        ),
+      );
+      await _awaitStarted(adapter, 1);
+
+      expect(adapter.started, 1);
+    });
+  });
+
   group('the plugin wrapper carries the token', () {
     JsBasedProvider providerFor(String namespace) => JsBasedProvider(
       engine,

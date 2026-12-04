@@ -1,12 +1,56 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 
 import '../../core/theme/app_world.dart';
+import '../../core/theme/design_tokens.dart';
 import '../focus/app_focus.dart';
 
+/// One shell destination: the same five, in `StatefulShellRoute` branch
+/// order, for the phone's bottom bar and the large-screen rail alike.
+class ShellDestination {
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+
+  const ShellDestination({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+  });
+
+  static List<ShellDestination> all(AppLocalizations l10n) => [
+    ShellDestination(
+      icon: Icons.home_outlined,
+      selectedIcon: Icons.home_rounded,
+      label: l10n.home,
+    ),
+    ShellDestination(
+      icon: Icons.search_rounded,
+      selectedIcon: Icons.search_rounded,
+      label: l10n.search,
+    ),
+    ShellDestination(
+      icon: Icons.explore_outlined,
+      selectedIcon: Icons.explore_rounded,
+      label: l10n.explore,
+    ),
+    ShellDestination(
+      icon: Icons.video_library_outlined,
+      selectedIcon: Icons.video_library_rounded,
+      label: l10n.library,
+    ),
+    ShellDestination(
+      icon: Icons.settings_outlined,
+      selectedIcon: Icons.settings_rounded,
+      label: l10n.settings,
+    ),
+  ];
+}
+
+/// The phone's tab bar: docked to the bottom edge, full width, black, with a
+/// label under every icon - the streaming layout - and rounded top corners
+/// where it meets the page instead of a sharp edge.
 class CustomBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final void Function(int) onTap;
@@ -17,131 +61,65 @@ class CustomBottomNavBar extends StatelessWidget {
     required this.onTap,
   });
 
+  /// The bar's own height, above the system gesture inset.
   static const double height = 64;
 
-  /// The pill's offset from the screen bottom (matching 4c-app convention).
+  /// The system inset the docked bar extends down over. The bar paints all
+  /// the way to the screen edge, so this is exactly the platform's own
+  /// bottom view padding.
   static double bottomInsetFor(BuildContext context) =>
-      math.max(MediaQuery.viewPaddingOf(context).bottom - 8, 12);
+      MediaQuery.viewPaddingOf(context).bottom;
 
   @override
   Widget build(BuildContext context) {
-    final localizations = AppLocalizations.of(context)!;
-    final destinations = <_BottomNavDestination>[
-      _BottomNavDestination(
-        icon: Icons.home_outlined,
-        selectedIcon: Icons.home,
-        label: localizations.home,
-      ),
-      _BottomNavDestination(
-        icon: Icons.search_outlined,
-        selectedIcon: Icons.search,
-        label: localizations.search,
-      ),
-      _BottomNavDestination(
-        icon: Icons.explore_outlined,
-        selectedIcon: Icons.explore,
-        label: localizations.explore,
-      ),
-      _BottomNavDestination(
-        icon: Icons.video_library_outlined,
-        selectedIcon: Icons.video_library,
-        label: localizations.library,
-      ),
-      _BottomNavDestination(
-        icon: Icons.settings_outlined,
-        selectedIcon: Icons.settings,
-        label: localizations.settings,
-      ),
-    ];
-
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final destinations = ShellDestination.all(AppLocalizations.of(context)!);
     final world = AppWorldTokens.colorsOf(context);
-    final count = destinations.length;
+    final inset = bottomInsetFor(context);
 
-    // Sliding highlight indicator
-    final highlight = AnimatedAlign(
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOutCubic,
-      alignment: count <= 1
-          ? Alignment.center
-          : Alignment(-1 + 2 * (currentIndex / (count - 1)), 0),
-      child: FractionallySizedBox(
-        widthFactor: count == 0 ? 1 : 1 / count,
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular((height - 12) / 2),
-              color: world.accent.withValues(alpha: world.isDark ? 0.20 : 0.16),
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: world.isDark
+            ? world.background.withValues(alpha: 0.96)
+            : world.elevated,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.xl),
+        ),
+        border: Border(top: BorderSide(color: world.hairline, width: 0.5)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: world.isDark ? 0.6 : 0.08),
+            blurRadius: 24,
+            offset: const Offset(0, -6),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(bottom: inset),
+        child: SizedBox(
+          height: height,
+          child: Row(
+            children: [
+              for (final (i, d) in destinations.indexed)
+                Expanded(
+                  child: _NavTabCell(
+                    destination: d,
+                    isSelected: i == currentIndex,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onTap(i);
+                    },
+                  ),
+                ),
+            ],
           ),
         ),
       ),
-    );
-
-    final tabs = <Widget>[
-      for (final (i, d) in destinations.indexed)
-        Expanded(
-          child: _NavTabCell(
-            destination: d,
-            isSelected: i == currentIndex,
-            onTap: () {
-              HapticFeedback.selectionClick();
-              onTap(i);
-            },
-          ),
-        ),
-    ];
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final fullWidth = constraints.maxWidth.clamp(0.0, 440.0);
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: Container(
-            width: fullWidth,
-            height: height,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(height / 2),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: isDark ? 0.16 : 0.25),
-                width: 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  blurRadius: 32,
-                  spreadRadius: 2,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(height / 2),
-              // A solid surface, not a frosted one: depth lives in the
-              // hairline and the shadow below, never in a blur of the
-              // content scrolling behind the pill.
-              child: Container(
-                height: height,
-                color: isDark ? world.elevated : Colors.white,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    highlight,
-                    Row(children: tabs),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }
 
 class _NavTabCell extends StatefulWidget {
-  final _BottomNavDestination destination;
+  final ShellDestination destination;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -160,42 +138,73 @@ class _NavTabCellState extends State<_NavTabCell> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final world = AppWorldTokens.colorsOf(context);
+    final color = widget.isSelected ? world.textPrimary : world.textSecondary;
 
     return Semantics(
       button: true,
       selected: widget.isSelected,
       label: widget.destination.label,
-      child: Tooltip(
-        message: widget.destination.label,
-        child: Focus(
-          onFocusChange: (focused) => setState(() => _isFocused = focused),
+      excludeSemantics: true,
+      child: Focus(
+        onFocusChange: (focused) => setState(() => _isFocused = focused),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           child: AnimatedContainer(
             duration: AppFocus.duration,
-            // A neutral ring, and none of it on a phone being tapped - which
-            // is the only place this bar exists, so the accent glow that used
-            // to be here was a television cue on a device with no remote.
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
               border: AppFocus.border(
                 context,
                 focused: showFocusIndicator(context, _isFocused),
               ),
             ),
             child: InkWell(
-              borderRadius: BorderRadius.circular(26),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
               focusColor: Colors.transparent,
-              hoverColor: colorScheme.primary.withValues(alpha: 0.08),
               onTap: widget.onTap,
-              child: Center(
-                child: Icon(
-                  widget.isSelected
-                      ? widget.destination.selectedIcon
-                      : widget.destination.icon,
-                  color: widget.isSelected ? world.accent : world.textSecondary,
-                  size: 24,
-                ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AnimatedScale(
+                    duration: AppMotion.fast,
+                    scale: widget.isSelected ? 1.06 : 1.0,
+                    child: Icon(
+                      widget.isSelected
+                          ? widget.destination.selectedIcon
+                          : widget.destination.icon,
+                      color: color,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    widget.destination.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 10.5,
+                      fontWeight: widget.isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  // The current tab's mark: a short rounded bar in the
+                  // accent, the only colour in the bar.
+                  AnimatedContainer(
+                    duration: AppMotion.base,
+                    curve: AppMotion.standard,
+                    width: widget.isSelected ? 16 : 0,
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: world.accent,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -203,16 +212,4 @@ class _NavTabCellState extends State<_NavTabCell> {
       ),
     );
   }
-}
-
-class _BottomNavDestination {
-  final IconData icon;
-  final IconData selectedIcon;
-  final String label;
-
-  const _BottomNavDestination({
-    required this.icon,
-    required this.selectedIcon,
-    required this.label,
-  });
 }

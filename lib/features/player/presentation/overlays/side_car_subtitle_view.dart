@@ -30,6 +30,7 @@ import '../../domain/side_car_subtitles.dart';
 import '../../domain/subtitle_cues.dart';
 import '../../domain/subtitle_playback.dart';
 import '../../domain/subtitle_style.dart';
+import '../../domain/subtitle_translation.dart';
 
 /// How far the clock is run on past the engine's last report. Increased to 4 seconds
 /// to ensure jitter or engine thread lags do not intermittently drop subtitle lines.
@@ -51,6 +52,7 @@ class SideCarSubtitleView extends StatefulWidget {
     required this.settings,
     this.bottomInset = 0,
     this.clock,
+    this.translation,
     super.key,
   });
 
@@ -68,6 +70,10 @@ class SideCarSubtitleView extends StatefulWidget {
   /// is run on from. A stopwatch unless given; a test gives the fake clock
   /// its timers run on.
   final Duration Function()? clock;
+
+  /// Auto-translate, when the viewer turned it on: lines are drawn in its
+  /// translation as each lands, and as the file has them until then.
+  final SubtitleTranslation? translation;
 
   @override
   State<SideCarSubtitleView> createState() => _SideCarSubtitleViewState();
@@ -96,6 +102,7 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
     super.initState();
     widget.playback.addListener(_onEngine);
     widget.subtitles.addListener(_refresh);
+    widget.translation?.addListener(_refresh);
     _heartbeat = Timer.periodic(
       const Duration(milliseconds: 250),
       (_) => _onHeartbeat(),
@@ -121,6 +128,10 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
       oldWidget.subtitles.removeListener(_refresh);
       widget.subtitles.addListener(_refresh);
     }
+    if (oldWidget.translation != widget.translation) {
+      oldWidget.translation?.removeListener(_refresh);
+      widget.translation?.addListener(_refresh);
+    }
     _onEngine();
   }
 
@@ -128,6 +139,7 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
   void dispose() {
     widget.playback.removeListener(_onEngine);
     widget.subtitles.removeListener(_refresh);
+    widget.translation?.removeListener(_refresh);
     _wake?.cancel();
     _heartbeat?.cancel();
     super.dispose();
@@ -153,7 +165,8 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
     _wake = null;
     if (!mounted) return;
     final playback = widget.playback;
-    final timeline = widget.subtitles.timeline;
+    final original = widget.subtitles.timeline;
+    final timeline = widget.translation?.timelineFor(original) ?? original;
     final playing = playback.isPlaying && playback.speed > 0;
     final runOn = playing ? _runOn : Duration.zero;
     // The position the file's times are read against: where playback is,
@@ -176,8 +189,34 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
   }
 
   @override
+  Widget build(BuildContext context) => SubtitleLines(
+    cues: _shown,
+    settings: widget.settings,
+    bottomInset: widget.bottomInset,
+  );
+}
+
+/// Subtitle lines drawn over the player area in the viewer's subtitle style,
+/// each in its band - the drawing [SideCarSubtitleView] times, and what a
+/// translated line from a track inside the video is drawn with.
+class SubtitleLines extends StatelessWidget {
+  const SubtitleLines({
+    required this.cues,
+    required this.settings,
+    this.bottomInset = 0,
+    super.key,
+  });
+
+  /// The lines on screen now; nothing is drawn for none.
+  final List<SubtitleCue> cues;
+  final PlayerSettings settings;
+
+  /// Room to leave along the bottom, as [SideCarSubtitleView.bottomInset].
+  final double bottomInset;
+
+  @override
   Widget build(BuildContext context) {
-    if (_shown.isEmpty) return const SizedBox.shrink();
+    if (cues.isEmpty) return const SizedBox.shrink();
     return IgnorePointer(
       child: ExcludeSemantics(
         child: LayoutBuilder(
@@ -234,12 +273,12 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
   }
 
   Widget _lines(Size area) {
-    final style = subtitleStyleFrom(widget.settings);
+    final style = subtitleStyleFrom(settings);
     final fontSize = subtitleFontSize(style, area);
     final margin = subtitleFrameHeight(area) * _kEdgeMargin;
     final side = area.width * _kSideMargin;
 
-    final activeCues = _deduplicateCues(_shown);
+    final activeCues = _deduplicateCues(cues);
 
     List<Widget> band(SubtitlePlacement placement) => [
       for (final cue in activeCues)
@@ -266,7 +305,7 @@ class _SideCarSubtitleViewState extends State<SideCarSubtitleView> {
           AnimatedPositioned(
             duration: const Duration(milliseconds: 200),
             curve: Curves.easeOut,
-            bottom: math.max(margin, widget.bottomInset + margin / 2),
+            bottom: math.max(margin, bottomInset + margin / 2),
             left: side,
             right: side,
             child: _column(bottom),

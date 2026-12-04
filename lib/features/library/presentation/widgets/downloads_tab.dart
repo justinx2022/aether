@@ -18,6 +18,7 @@ import '../../../../core/services/notification_service.dart';
 import '../../../../core/utils/file_size_formatter.dart';
 import '../../../../shared/widgets/empty_state.dart';
 import '../../../../shared/widgets/loading_indicator.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class DownloadsTab extends ConsumerStatefulWidget {
   const DownloadsTab({super.key});
@@ -211,6 +212,7 @@ class _GroupedDownloadTile extends ConsumerWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(LayoutConstants.radiusMd),
               child: CachedNetworkImage(
+                memCacheWidth: decodePx(context, 120),
                 imageUrl:
                     AppImageFallbacks.poster(
                       firstItem.item.posterUrl,
@@ -394,6 +396,7 @@ class _DownloadItemTile extends ConsumerWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(LayoutConstants.radiusMd),
           child: CachedNetworkImage(
+            memCacheWidth: decodePx(context, 120),
             imageUrl:
                 AppImageFallbacks.poster(
                   item.item.posterUrl,

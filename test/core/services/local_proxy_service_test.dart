@@ -369,6 +369,220 @@ void main() {
       expect(meta.contentType, 'text/html');
     });
   });
+
+  group('image-wrapped segments', () {
+    // Shape seen on a JC2 (Polaris) CDN on 2026-12-02: a 64-byte fake PNG
+    // header, then plain MPEG-TS, served as image/png from a .png path.
+    // Laid out like the real file: PNG signature, IHDR, IDAT, a private
+    // tsDa chunk whose data is the TS (from byte 64), its CRC, then IEND.
+    final mediaTs = Uint8List(188 * 40);
+    for (var p = 0; p < mediaTs.length; p += 188) {
+      mediaTs[p] = 0x47;
+      mediaTs[p + 1] = p ~/ 188;
+    }
+    Uint8List wrappedTs() {
+      List<int> chunk(String type, List<int> data) {
+        final len = Uint8List(4)
+          ..buffer.asByteData().setUint32(0, data.length);
+        return [...len, ...type.codeUnits, ...data, 1, 2, 3, 4];
+      }
+
+      return Uint8List.fromList([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        ...chunk('IHDR', List<int>.filled(13, 1)),
+        ...chunk('IDAT', List<int>.filled(11, 2)),
+        ...chunk('tsDa', mediaTs),
+        0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+      ]);
+    }
+
+    Future<_FakeOrigin> serving(Uint8List body) => origin((request) {
+      request.response
+        ..statusCode = 200
+        ..headers.contentType = ContentType('image', 'png')
+        ..headers.contentLength = body.length
+        ..add(body);
+      request.response.close();
+    });
+
+    test('strips the fake header and serves the TS as video/mp2t', () async {
+      final body = wrappedTs();
+      final cdn = await serving(body);
+      proxy = LocalProxyService();
+      await proxy.startServer();
+
+      final got = await _fetchBytes(
+        proxy.getProxyUrl('http://127.0.0.1:${cdn.port}/hls/seg-1.png'),
+      );
+
+      expect(got.status, 200);
+      expect(got.contentType, 'video/mp2t');
+      expect(got.bytes.length, mediaTs.length); // header and trailer gone
+      expect(got.bytes.first, 0x47);
+      expect(got.bytes, mediaTs);
+    });
+
+    test('ranged requests (FFmpeg sends bytes=0-) are unwrapped and shifted',
+        () async {
+      // The CDN answers ranges with 206, as the real Polaris host does.
+      final body = wrappedTs();
+      final upstreamRanges = <String?>[];
+      final cdn = await origin((request) {
+        final range = request.headers.value('range');
+        upstreamRanges.add(range);
+        final m = RegExp(r'bytes=(\d+)-(\d*)').firstMatch(range ?? '');
+        final start = m == null ? 0 : int.parse(m.group(1)!);
+        final end = m == null || m.group(2)!.isEmpty
+            ? body.length - 1
+            : int.parse(m.group(2)!);
+        final part = body.sublist(start, end + 1);
+        request.response
+          ..statusCode = m == null ? 200 : 206
+          ..headers.contentType = ContentType('image', 'png')
+          ..headers.contentLength = part.length;
+        if (m != null) {
+          request.response.headers
+              .set('content-range', 'bytes $start-$end/${body.length}');
+        }
+        request.response
+          ..add(part)
+          ..close();
+      });
+      proxy = LocalProxyService();
+      await proxy.startServer();
+      final url =
+          proxy.getProxyUrl('http://127.0.0.1:${cdn.port}/obj/segment-a');
+      final ts = mediaTs;
+
+      final first = await _fetchBytes(url, range: 'bytes=0-');
+      expect(first.status, 206);
+      expect(first.contentType, 'video/mp2t');
+      expect(first.contentRange, 'bytes 0-${ts.length - 1}/${ts.length}');
+      expect(first.bytes, ts);
+
+      // A reconnect mid-segment: the player's byte 940 (5 packets) is upstream 1004.
+      final resumed = await _fetchBytes(url, range: 'bytes=940-');
+      expect(resumed.status, 206);
+      expect(resumed.contentRange, 'bytes 940-${ts.length - 1}/${ts.length}');
+      expect(resumed.bytes, ts.sublist(940));
+      expect(resumed.bytes.first, 0x47);
+      if (upstreamRanges.length > 1) {
+        expect(upstreamRanges.last, 'bytes=1004-${64 + ts.length - 1}');
+      }
+    });
+
+    test('rewrites a variant playlist served as image/jpeg', () async {
+      // Shape seen on a JC2 (Nebula) host on 2026-12-02: the master lists
+      // 1080p/playlist.jpg, served as image/jpeg, whose segments are .jpg/.png.
+      final cdn = await origin((request) {
+        final path = request.uri.path;
+        final String body;
+        if (path.endsWith('master.m3u8')) {
+          body = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4692000\n'
+              '1080p/playlist.jpg\n';
+          request.response.headers.contentType =
+              ContentType('application', 'vnd.apple.mpegurl');
+        } else {
+          body = '#EXTM3U\n#EXT-X-TARGETDURATION:10\n'
+              '#EXT-X-MAP:URI="init.mp4"\n#EXTINF:10.0,\nplaylist_000.jpg\n'
+              '#EXTINF:10.0,\nplaylist_001.png\n#EXT-X-ENDLIST\n';
+          request.response.headers.contentType = ContentType('image', 'jpeg');
+        }
+        request.response
+          ..statusCode = 200
+          ..write(body);
+        request.response.close();
+      });
+      proxy = LocalProxyService();
+      await proxy.startServer();
+
+      final master = await _get(
+        proxy.getProxyUrl('http://127.0.0.1:${cdn.port}/hls/x/master.m3u8'),
+      );
+      final variantLine = master.body
+          .split('\n')
+          .firstWhere((l) => l.startsWith('http://127.0.0.1'));
+      expect(variantLine, isNot(contains('_ext=.ts')));
+      expect(variantLine, contains('_ext=.m3u8'));
+
+      final variant = await _get(variantLine);
+      final segmentLines = variant.body
+          .split('\n')
+          .where((l) => l.startsWith('http://127.0.0.1'))
+          .toList();
+      expect(segmentLines, hasLength(2));
+      expect(segmentLines.every((l) => l.contains('_ext=.ts')), isTrue);
+      expect(
+        Uri.parse(segmentLines.first).queryParameters['url'],
+        'http://127.0.0.1:${cdn.port}/hls/x/1080p/playlist_000.jpg',
+      );
+      expect(variant.body, contains('URI="http://127.0.0.1'));
+    });
+
+    test('relabels plain fMP4 served as image/jpeg without cutting it', () async {
+      final box = Uint8List(24)
+        ..buffer.asByteData().setUint32(0, 24)
+        ..setAll(4, 'styp'.codeUnits);
+      final body = Uint8List.fromList([...box, ...List<int>.filled(400, 9)]);
+      final cdn = await origin((request) {
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType('image', 'jpeg')
+          ..add(body);
+        request.response.close();
+      });
+      proxy = LocalProxyService();
+      await proxy.startServer();
+
+      final got = await _fetchBytes(
+        proxy.getProxyUrl('http://127.0.0.1:${cdn.port}/1080p/playlist_000.jpg'),
+      );
+
+      expect(got.contentType, 'video/mp4');
+      expect(got.bytes, body);
+    });
+
+    test('passes a real image through untouched', () async {
+      final png = Uint8List.fromList([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        ...List<int>.generate(500, (i) => (i * 7) % 251 + 1),
+      ]);
+      final cdn = await serving(png);
+      proxy = LocalProxyService();
+      await proxy.startServer();
+
+      final got = await _fetchBytes(
+        proxy.getProxyUrl('http://127.0.0.1:${cdn.port}/poster.png'),
+      );
+
+      expect(got.contentType, 'image/png');
+      expect(got.bytes, png);
+    });
+  });
+}
+
+Future<
+  ({int status, String? contentType, String? contentRange, List<int> bytes})
+>
+_fetchBytes(String url, {String? range}) async {
+  final client = HttpClient();
+  try {
+    final request = await client.getUrl(Uri.parse(url));
+    if (range != null) request.headers.set('range', range);
+    final response = await request.close();
+    final bytes = <int>[];
+    await for (final chunk in response) {
+      bytes.addAll(chunk);
+    }
+    return (
+      status: response.statusCode,
+      contentType: response.headers.contentType?.mimeType,
+      contentRange: response.headers.value('content-range'),
+      bytes: bytes,
+    );
+  } finally {
+    client.close(force: true);
+  }
 }
 
 /// Status and declared type of [url], as the player would see them.

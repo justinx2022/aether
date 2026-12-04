@@ -90,9 +90,9 @@ class SearchHistory extends _$SearchHistory {
 /// The recents to show for [query], newest-first within each tier.
 ///
 /// Entries starting with the query come before entries merely containing it:
-/// having typed "ma", "Mad Max" is a likelier target than "Batman". Recency
-/// breaks ties inside a tier because [SearchHistory] already stores in that
-/// order.
+/// having typed "ma", "Mad Max" is a likelier target than "Batman". Near-miss
+/// typos ([FuzzyMatcher]) rank below both. Recency breaks ties inside a tier
+/// because [SearchHistory] already stores in that order.
 ///
 /// An empty [query] returns the head of the list unfiltered, which is what
 /// the field-empty state shows.
@@ -108,15 +108,22 @@ List<String> matchingSearchHistory(
     return history.take(limit).toList(growable: false);
   }
 
-  final scored = <(String, int)>[];
-  for (final entry in history) {
-    final score = FuzzyMatcher.matchScore(entry, trimmed);
+  // (entry, score, recency index). The index breaks score ties so recency
+  // order survives the sort; Dart's List.sort is not guaranteed stable.
+  final scored = <(String, int, int)>[];
+  for (var i = 0; i < history.length; i++) {
+    final entry = history[i];
+    // matchScore takes (query, target): the typed text is the query.
+    final score = FuzzyMatcher.matchScore(trimmed, entry);
     if (score > 0) {
-      scored.add((entry, score));
+      scored.add((entry, score, i));
     }
   }
 
-  scored.sort((a, b) => b.$2.compareTo(a.$2));
+  scored.sort((a, b) {
+    final byScore = b.$2.compareTo(a.$2);
+    return byScore != 0 ? byScore : a.$3.compareTo(b.$3);
+  });
   return scored.map((e) => e.$1).take(limit).toList(growable: false);
 }
 

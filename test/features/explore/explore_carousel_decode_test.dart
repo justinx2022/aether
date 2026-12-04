@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aether/core/domain/entity/multimedia_item.dart';
 import 'package:aether/features/explore/presentation/widgets/explore_carousel.dart';
+import 'package:aether/features/library/presentation/library_provider.dart';
+import 'package:aether/features/library/presentation/library_state.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
@@ -62,6 +64,9 @@ Future<void> _pumpCarousel(
 
   await tester.pumpWidget(
     ProviderScope(
+      // The billboard's My List button reads the real library; an empty one
+      // keeps these tests off storage.
+      overrides: [libraryProvider.overrideWith(_EmptyLibrary.new)],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -115,8 +120,10 @@ void main() {
       );
 
       final box = _backdropBox(tester);
-      // The wide layout pads the carousel, so this is not the window width.
-      expect(box.width, lessThan(_tvPhysicalSize.width / _tvDevicePixelRatio));
+      // The wide billboard is full bleed since the streaming redesign, so the
+      // slide box is the window width; the decode bound below still has to
+      // follow the raster scale rather than the clamped density.
+      expect(box.width, _tvPhysicalSize.width / _tvDevicePixelRatio);
 
       expect(
         _backdrop(tester).memCacheWidth,
@@ -154,4 +161,9 @@ void main() {
       );
     });
   });
+}
+
+class _EmptyLibrary extends Library {
+  @override
+  LibraryState build() => const LibraryEmpty();
 }

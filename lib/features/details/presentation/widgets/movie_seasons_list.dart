@@ -19,6 +19,7 @@ import '../../../../shared/widgets/loading_indicator.dart';
 import 'package:aether/core/services/notification_service.dart';
 
 import '../../../../shared/focus/app_focus.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class MovieSeasonsList extends ConsumerStatefulWidget {
   final int movieId;
@@ -272,6 +273,7 @@ class _MovieSeasonsListState extends ConsumerState<MovieSeasonsList> {
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
                                 child: CachedNetworkImage(
+                                  memCacheWidth: decodePx(context, 300),
                                   imageUrl: season.posterImageUrl ?? '',
                                   fit: BoxFit.cover,
                                   width: double.infinity,

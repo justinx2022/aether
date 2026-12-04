@@ -15,6 +15,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aether/core/domain/entity/multimedia_item.dart';
 import 'package:aether/features/explore/presentation/widgets/explore_carousel.dart';
+import 'package:aether/features/library/presentation/library_provider.dart';
+import 'package:aether/features/library/presentation/library_state.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
@@ -50,6 +52,9 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        // The billboard's My List button reads the real library; an empty one
+        // keeps these tests off storage.
+        overrides: [libraryProvider.overrideWith(_EmptyLibrary.new)],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -79,4 +84,9 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+}
+
+class _EmptyLibrary extends Library {
+  @override
+  LibraryState build() => const LibraryEmpty();
 }

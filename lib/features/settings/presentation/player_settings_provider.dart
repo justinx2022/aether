@@ -192,6 +192,16 @@ class PlayerSettings {
   /// other engine automatically, resuming where the failing one had reached.
   final bool autoEngineFailover;
 
+  /// Whether Play shows the list of sources to pick from, instead of starting
+  /// the one the app ranks first. Speeds differ by title and by hour, and the
+  /// viewer can see which server is fast for them right now.
+  final bool chooseSourceBeforePlaying;
+
+  /// Whether Dolby and DTS audio go to the TV or soundbar undecoded
+  /// (HDMI/S/PDIF passthrough) for it to decode surround itself. Off by
+  /// default: some TVs and HDMI chains reject passthrough and play silence.
+  final bool audioPassthrough;
+
   /// Player theme accent color (default Neon Violet 0xFFA855F7).
   final int playerThemeColor;
 
@@ -250,6 +260,8 @@ class PlayerSettings {
     this.lanSync = true,
     this.useMediaKitOnWindows = true,
     this.autoEngineFailover = true,
+    this.chooseSourceBeforePlaying = false,
+    this.audioPassthrough = false,
     this.playerThemeColor = 0xFFA855F7,
     this.showCenterControls = true,
     this.showPlayerStatsOverlay = false,
@@ -299,6 +311,8 @@ class PlayerSettings {
     bool? lanSync,
     bool? useMediaKitOnWindows,
     bool? autoEngineFailover,
+    bool? chooseSourceBeforePlaying,
+    bool? audioPassthrough,
     int? playerThemeColor,
     bool? showCenterControls,
     bool? showPlayerStatsOverlay,
@@ -354,6 +368,9 @@ class PlayerSettings {
       lanSync: lanSync ?? this.lanSync,
       useMediaKitOnWindows: useMediaKitOnWindows ?? this.useMediaKitOnWindows,
       autoEngineFailover: autoEngineFailover ?? this.autoEngineFailover,
+      chooseSourceBeforePlaying:
+          chooseSourceBeforePlaying ?? this.chooseSourceBeforePlaying,
+      audioPassthrough: audioPassthrough ?? this.audioPassthrough,
       playerThemeColor: playerThemeColor ?? this.playerThemeColor,
       showCenterControls: showCenterControls ?? this.showCenterControls,
       showPlayerStatsOverlay:
@@ -583,6 +600,18 @@ class PlayerSettingsNotifier extends _$PlayerSettingsNotifier {
           defaultValue: true,
         ) ??
         true;
+    final chooseSource =
+        storage.getPlayerSetting<bool>(
+          'player_choose_source_before_playing',
+          defaultValue: false,
+        ) ??
+        false;
+    final passthrough =
+        storage.getPlayerSetting<bool>(
+          'player_audio_passthrough',
+          defaultValue: false,
+        ) ??
+        false;
     final themeColor =
         storage.getPlayerSetting<int>(
           'player_theme_color',
@@ -653,6 +682,8 @@ class PlayerSettingsNotifier extends _$PlayerSettingsNotifier {
       lanSync: lan,
       useMediaKitOnWindows: mediaKitWin,
       autoEngineFailover: engineFailover,
+      chooseSourceBeforePlaying: chooseSource,
+      audioPassthrough: passthrough,
       playerThemeColor: themeColor,
       showCenterControls: centerControls,
       showPlayerStatsOverlay: statsBadge,
@@ -1034,6 +1065,21 @@ class PlayerSettingsNotifier extends _$PlayerSettingsNotifier {
   Future<void> setUseMediaKitOnWindows(bool enabled) async {
     await _repository.setPlayerSetting('player_use_mediakit_windows', enabled);
     _update((PlayerSettings c) => c.copyWith(useMediaKitOnWindows: enabled));
+  }
+
+  Future<void> setAudioPassthrough(bool enabled) async {
+    await _repository.setPlayerSetting('player_audio_passthrough', enabled);
+    _update((PlayerSettings c) => c.copyWith(audioPassthrough: enabled));
+  }
+
+  Future<void> setChooseSourceBeforePlaying(bool enabled) async {
+    await _repository.setPlayerSetting(
+      'player_choose_source_before_playing',
+      enabled,
+    );
+    _update(
+      (PlayerSettings c) => c.copyWith(chooseSourceBeforePlaying: enabled),
+    );
   }
 
   Future<void> setAutoEngineFailover(bool enabled) async {

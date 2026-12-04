@@ -156,7 +156,7 @@ class _SettingsTileState extends State<SettingsTile> {
           child: AnimatedContainer(
             duration: AppFocus.duration,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
               // A neutral wash and a neutral ring, and only for whoever is
               // driving the app without a pointer. What was here was a 22 %
               // accent fill and a 2 dp accent border that stayed on screen
@@ -179,12 +179,13 @@ class _SettingsTileState extends State<SettingsTile> {
                     Container(
                       padding: const EdgeInsets.all(LayoutConstants.spacingXs),
                       decoration: BoxDecoration(
-                        color: primary.withValues(alpha: 0.14),
+                        color: Theme.of(context).colorScheme.onSurface
+                            .withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(AppRadius.sm),
                       ),
                       child: Icon(
                         widget.icon ?? Icons.settings_rounded,
-                        color: primary,
+                        color: Theme.of(context).colorScheme.onSurface,
                         size: 20,
                       ),
                     ),
@@ -260,7 +261,7 @@ class _SettingsTileState extends State<SettingsTile> {
                     : const Icon(Icons.chevron_right_rounded, size: 20),
                 onTap: widget.onTap,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
                 ),
               ),
             ),

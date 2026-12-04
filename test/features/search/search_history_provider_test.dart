@@ -211,10 +211,24 @@ void main() {
       ]);
     });
 
-    test('keeps recency order within a tier', () {
+    // "mar" prefixes "Marriage Story"; "Mad Max" is only a one-letter typo
+    // away ("mad"), so it is still offered, but below the real prefix match.
+    test('ranks a typo-tolerant match below a prefix match', () {
       expect(matchingSearchHistory(history, 'mar', limit: 10), [
         'Marriage Story',
+        'Mad Max',
       ]);
+    });
+
+    test('keeps recency order within a tier', () {
+      expect(
+        matchingSearchHistory(
+          ['Marvel', 'Mad Max', 'Matrix', 'Mank'],
+          'ma',
+          limit: 10,
+        ),
+        ['Marvel', 'Mad Max', 'Matrix', 'Mank'],
+      );
     });
 
     test('ignores casing on both sides', () {

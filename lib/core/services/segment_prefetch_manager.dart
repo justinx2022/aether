@@ -8,6 +8,7 @@ import '../network/doh_resolver.dart';
 import '../network/http_defaults.dart';
 import '../network/probe_answer.dart';
 import 'local_proxy_service.dart';
+import '../providers/device_info_provider.dart';
 
 /// In-memory cached media segment prefetched from upstream CDN.
 class CachedSegment {
@@ -38,8 +39,44 @@ class SegmentPrefetchManager {
   /// Whether the parallel segment prefetcher is enabled. Controlled via Settings.
   bool enabled = true;
 
-  static const int _maxCachedSegments = 16;
-  static const int _prefetchAheadCount = 4;
+  /// Segments fetched in parallel ahead of the one the player asked for.
+  ///
+  /// Paced CDNs hold each connection to about real time once a short burst is
+  /// spent (JC2's Nebula, measured 2026-12-02: 150-245 KB/s per connection
+  /// against ~4.2 Mbps of video). The player reads one segment at a time, so
+  /// this window is what lets playback run ahead of the pacing: N connections,
+  /// N times the rate. Six keeps clear of hosts that answer a burst of
+  /// parallel requests with 503 (Sirius did at FFmpeg's own startup fan-out).
+  int _prefetchAheadCount = 6;
+
+  /// Upper bound on segments held; the byte budget below usually binds first.
+  static const int _maxCachedSegments = 32;
+
+  /// Memory the cache may hold. The player keeps what it has read in its own
+  /// (much larger) demuxer cache, so this only has to cover the window in
+  /// flight plus what the player has not collected yet.
+  int _maxCachedBytes = 192 * 1024 * 1024;
+
+  /// Sizes the window and the memory budget for the device.
+  ///
+  /// A 1-2 GB Android TV stick cannot spare 192 MB for segments on top of the
+  /// player's own buffer, nor keep six downloads busy without starving the
+  /// decoder; a desktop can. The same tiers size mpv's buffer
+  /// (network_buffer.dart), so the two stay in proportion.
+  void configureFor(DeviceTier tier) {
+    switch (tier) {
+      case DeviceTier.low:
+        _prefetchAheadCount = 3;
+        _maxCachedBytes = 48 * 1024 * 1024;
+      case DeviceTier.standard:
+        _prefetchAheadCount = 5;
+        _maxCachedBytes = 96 * 1024 * 1024;
+      case DeviceTier.high:
+        _prefetchAheadCount = 6;
+        _maxCachedBytes = 192 * 1024 * 1024;
+    }
+  }
+  int _cachedBytes = 0;
   static const int _maxSessions = 4;
 
   final Map<String, _HlsPrefetchSession> _sessions = {};
@@ -338,15 +375,21 @@ class SegmentPrefetchManager {
   }
 
   void _putCache(String key, CachedSegment segment) {
-    if (_cache.containsKey(key)) {
+    final previous = _cache[key];
+    if (previous != null) {
       _cacheKeysOrder.remove(key);
+      _cachedBytes -= previous.bytes.length;
     }
     _cache[key] = segment;
+    _cachedBytes += segment.bytes.length;
     _cacheKeysOrder.add(key);
 
-    while (_cacheKeysOrder.length > _maxCachedSegments) {
+    while (_cacheKeysOrder.length > 1 &&
+        (_cacheKeysOrder.length > _maxCachedSegments ||
+            _cachedBytes > _maxCachedBytes)) {
       final oldest = _cacheKeysOrder.removeAt(0);
-      _cache.remove(oldest);
+      final dropped = _cache.remove(oldest);
+      if (dropped != null) _cachedBytes -= dropped.bytes.length;
     }
   }
 
@@ -357,8 +400,10 @@ class SegmentPrefetchManager {
         // The cache is keyed by the normalized URL — pruning with the raw one
         // never matched, so old segments sat there until the cap evicted them.
         final key = _norm(session.segments[i]);
-        if (_cache.remove(key) != null) {
+        final removed = _cache.remove(key);
+        if (removed != null) {
           _cacheKeysOrder.remove(key);
+          _cachedBytes -= removed.bytes.length;
         }
       }
     }
@@ -367,6 +412,7 @@ class SegmentPrefetchManager {
   /// Clears all prefetch state and cached segment data.
   void clear() {
     _cache.clear();
+    _cachedBytes = 0;
     _cacheKeysOrder.clear();
     _inFlight.clear();
     _sessions.clear();

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:aether/core/theme/design_tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -202,15 +203,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: _selectedCategory == i
-                        ? theme.colorScheme.primary.withValues(alpha: isDark ? 0.22 : 0.12)
+                        ? theme.colorScheme.onSurface.withValues(alpha: isDark ? 0.10 : 0.08)
                         : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                    border: _selectedCategory == i
-                        ? Border.all(
-                            color: theme.colorScheme.primary.withValues(alpha: 0.4),
-                            width: 1,
-                          )
-                        : null,
+                    borderRadius: BorderRadius.circular(AppRadius.button),
                   ),
                   child: Row(
                     children: [
@@ -218,10 +213,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         width: 30,
                         height: 30,
                         decoration: BoxDecoration(
-                          color: cat.$3.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
+                          color: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
                         ),
-                        child: Icon(cat.$1, size: 18, color: cat.$3),
+                        child: Icon(
+                          cat.$1,
+                          size: 18,
+                          color: _selectedCategory == i
+                              ? theme.colorScheme.onSurface
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -242,7 +243,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         Icon(
                           Icons.chevron_right_rounded,
                           size: 16,
-                          color: theme.colorScheme.primary,
+                          color: theme.colorScheme.onSurface,
                         ),
                     ],
                   ),

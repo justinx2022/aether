@@ -24,6 +24,9 @@ import '../../../shared/widgets/maturity_rating.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 
 import '../../../core/services/notification_service.dart';
+import '../../../core/logger/app_logger.dart';
+import '../../player/domain/launch_gate.dart';
+import 'package:go_router/go_router.dart';
 
 part 'playback_launcher.g.dart';
 
@@ -37,6 +40,27 @@ class PlaybackLauncher {
 
   PlaybackLauncher(this._ref);
 
+  /// Shared by every launcher instance: the provider may hand out a new one
+  /// per read, and the double launch it prevents spans two reads.
+  static final LaunchGate _gate = LaunchGate();
+
+  bool _playerOnTop(BuildContext context) {
+    try {
+      return playerRouteIsOnTop(GoRouter.of(context));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Claims the launch slot, or says why not in the log.
+  bool _beginLaunch(BuildContext context, String url) {
+    if (_gate.tryBegin(playerOnTop: _playerOnTop(context))) return true;
+    talker.info(
+      '[perf] launch · ignored repeat key=${StreamPrewarmer.fingerprint(url)}',
+    );
+    return false;
+  }
+
   Future<void> play(
     BuildContext context,
     String url, {
@@ -46,6 +70,27 @@ class PlaybackLauncher {
   }) async {
     // Maturity gate first: refuse before any resolution work so a blocked
     // title costs no network round trips.
+    if (!_beginLaunch(context, url)) return;
+    try {
+      await _play(
+        context,
+        url,
+        baseItem: baseItem,
+        detailedItem: detailedItem,
+        episode: episode,
+      );
+    } finally {
+      _gate.end();
+    }
+  }
+
+  Future<void> _play(
+    BuildContext context,
+    String url, {
+    required MultimediaItem baseItem,
+    MultimediaItem? detailedItem,
+    Episode? episode,
+  }) async {
     final itemToGate = detailedItem ?? baseItem;
     if (!await _gateMaturity(context, itemToGate)) return;
 
@@ -83,8 +128,24 @@ class PlaybackLauncher {
               .setLaunching(false);
         }
       });
+    } else if (settings.chooseSourceBeforePlaying) {
+      _gate.end();
+      await _chooseThenOpen(
+        context,
+        detailedItem ?? baseItem,
+        finalUrl,
+        episode: resolvedEpisode,
+      );
     } else {
       final prewarmed = StreamPrewarmer.instance.getPrewarmed(finalUrl);
+      talker.info(
+        '[perf] launch · key=${StreamPrewarmer.fingerprint(finalUrl)} '
+        'prewarmed=${prewarmed?.streams.length ?? 0} '
+        'in-flight=${StreamPrewarmer.instance.isInFlight(finalUrl)}',
+      );
+      // The push future completes when the player closes; the slot is only
+      // needed until the route is on top, which the gate checks itself.
+      _gate.end();
       await _openInternal(
         context,
         detailedItem ?? baseItem,
@@ -93,6 +154,112 @@ class PlaybackLauncher {
         preloadedStreams: prewarmed?.streams ?? const <StreamResult>[],
       );
     }
+  }
+
+  /// Resolves [url], lets the viewer pick the source, and opens the player
+  /// with that source first and the rest behind it as failover.
+  ///
+  /// The lookup goes through the prewarmer, so one the details screen already
+  /// made is reused instead of repeated.
+  Future<void> _chooseThenOpen(
+    BuildContext context,
+    MultimediaItem item,
+    String url, {
+    Episode? episode,
+  }) async {
+    var cancelled = false;
+    var dialogOpen = true;
+    unawaited(
+      LoadingDialog.show(
+        context,
+        message: AppLocalizations.of(context)!.resolving,
+        onCancel: () {
+          cancelled = true;
+          dialogOpen = false;
+        },
+      ),
+    );
+    var streams = StreamPrewarmer.instance.getPrewarmed(url)?.streams;
+    if (streams == null) {
+      await StreamPrewarmer.instance.prewarm(
+        item: item,
+        targetUrl: url,
+        read: _ref.read,
+        episode: episode,
+      );
+      streams = StreamPrewarmer.instance.getPrewarmed(url)?.streams;
+    }
+    if (!context.mounted) return;
+    if (dialogOpen) {
+      Navigator.of(context).pop();
+      dialogOpen = false;
+    }
+    if (cancelled) return;
+    talker.info(
+      '[perf] launch · choose key=${StreamPrewarmer.fingerprint(url)} '
+      'sources=${streams?.length ?? 0}',
+    );
+    final list = streams ?? const <StreamResult>[];
+    if (list.length <= 1) {
+      // Nothing to choose between: open as usual (the player resolves again
+      // if the lookup came back empty, and says so if it still is).
+      await _openInternal(context, item, url, episode: episode, preloadedStreams: list);
+      return;
+    }
+    final picked = await showModalBottomSheet<StreamResult>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.6,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Text(
+                  'Choose a source',
+                  style: Theme.of(ctx).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: list.length,
+                  itemBuilder: (_, index) {
+                    final stream = list[index];
+                    final label = stream.source != 'Auto'
+                        ? stream.source
+                        : 'Source ${index + 1}';
+                    final host = Uri.tryParse(stream.url)?.host ?? '';
+                    return ListTile(
+                      autofocus: index == 0,
+                      leading: const Icon(Icons.play_circle_outline),
+                      title: Text(label),
+                      subtitle: host.isNotEmpty ? Text(host) : null,
+                      onTap: () => Navigator.pop(ctx, stream),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !context.mounted) return;
+    await _openInternal(
+      context,
+      item,
+      url,
+      episode: episode,
+      preloadedStreams: [picked, ...list.where((s) => !identical(s, picked))],
+    );
   }
 
   /// Opens an already-resolved link in whichever player the user chose.
@@ -577,7 +744,7 @@ class _MaturityGateDialogState extends State<_MaturityGateDialog> {
         if (widget.hasPin)
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF6366F1),
+              backgroundColor: const Color(0xFFE50914),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),

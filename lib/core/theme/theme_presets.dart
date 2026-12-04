@@ -70,7 +70,9 @@ enum AppBackdrop {
     for (final value in values) {
       if (value.name == raw) return value;
     }
-    return nebula; // Default to cosmic nebula
+    // A fresh install paints on the plain black canvas; an ambient gradient
+    // is something a viewer turns on, not something they have to turn off.
+    return none;
   }
 
   /// The gradient for [base] at this brightness, or null when there is none.

@@ -117,17 +117,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: Text(AppLocalizations.of(context)!.library),
+        title: Text(
+          AppLocalizations.of(context)!.library,
+          style: TextStyle(
+            color: world.textPrimary,
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
+        // The theme's streaming tab strip: white current tab, grey others.
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: world.accent,
-          indicatorWeight: 2.5,
-          indicatorSize: TabBarIndicatorSize.label,
-          labelColor: world.accent,
-          unselectedLabelColor: world.textSecondary,
-          dividerColor: world.divider.withValues(alpha: 0.3),
           tabs: [
             Tab(
               text: AppLocalizations.of(context)!.downloads,

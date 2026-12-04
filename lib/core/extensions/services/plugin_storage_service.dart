@@ -308,7 +308,7 @@ class PluginStorageService {
     }
   }
 
-  /// Ensures that Aether built-in plugins (Catalogue, YoTurkish, WLEXT) are installed on disk
+  /// Ensures that Aether built-in plugins (Catalogue, YoTurkish, WLEXT, JC2) are installed on disk
   /// so that on cold start all segments are immediately present without network.
   Future<void> _ensureBuiltinPlugins(Directory rootDir) async {
     const builtinList = [
@@ -326,6 +326,11 @@ class PluginStorageService {
         pkg: 'dev.justin.wlext',
         jsonAsset: 'assets/plugins/wlext.json',
         jsAsset: 'assets/plugins/wlext.js',
+      ),
+      (
+        pkg: 'dev.justin.jc2',
+        jsonAsset: 'assets/plugins/jc2.json',
+        jsAsset: 'assets/plugins/jc2.js',
       ),
     ];
 

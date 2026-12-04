@@ -83,7 +83,10 @@ Future<DeviceProfile> deviceProfile(Ref ref) async {
         physicalRamMb = androidInfo.physicalRamSize;
         // Trust Android's own verdict first — ActivityManager.isLowRamDevice()
         // is set by the OEM and accounts for more than raw megabytes.
-        tier = androidInfo.isLowRamDevice
+        // A chip that can only run 32-bit code is the oldest and slowest
+        // class of TV box, whatever memory it was paired with.
+        final only32Bit = androidInfo.supported64BitAbis.isEmpty;
+        tier = androidInfo.isLowRamDevice || only32Bit
             ? DeviceTier.low
             : _tierFromRam(androidInfo.physicalRamSize);
       } else if (Platform.isIOS) {

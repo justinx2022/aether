@@ -20,6 +20,7 @@ import '../../../../shared/widgets/loading_indicator.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 
 import 'source_section_card.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 part 'provider_search_section.g.dart';
 
@@ -297,6 +298,7 @@ class _ProviderSearchSectionState extends ConsumerState<ProviderSearchSection> {
                                     width: 90,
                                     height: double.infinity,
                                     child: CachedNetworkImage(
+                                      memCacheWidth: decodePx(context, 90),
                                       imageUrl:
                                           AppImageFallbacks.poster(
                                             item.posterUrl,

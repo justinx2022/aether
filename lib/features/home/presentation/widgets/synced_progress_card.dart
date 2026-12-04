@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:aether/features/tracking/data/sync_manager.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:aether/core/services/notification_service.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 class SyncedProgressCard extends ConsumerWidget {
   final SyncProgressItem item;
@@ -99,6 +100,7 @@ class SyncedProgressCard extends ConsumerWidget {
                       left: Radius.circular(12),
                     ),
                     child: CachedNetworkImage(
+                      memCacheWidth: decodePx(context, 120),
                       imageUrl:
                           AppImageFallbacks.tmdbPoster(
                             item.posterUrl,

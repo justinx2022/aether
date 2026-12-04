@@ -7,8 +7,8 @@ import '../../../../shared/widgets/thumbnail_error_placeholder.dart';
 import '../../../../shared/widgets/cinema_badge.dart';
 import '../../../../core/models/tmdb_details.dart';
 import '../../../../core/storage/history_repository.dart';
-import '../../../../core/theme/design_tokens.dart';
 import 'provider_search_section.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 /// Vertical gap between the content groups of a details page - genres to the
 /// sources card, one sources card to the other, the last of them to the
@@ -154,10 +154,9 @@ class TmdbDetailsDesktopHero extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SectionRule(width: 28),
-                      const SizedBox(height: AppSpace.md),
                       if (logoUrl != null)
                         CachedNetworkImage(
+                          memCacheHeight: decodePx(context, 200),
                           imageUrl: logoUrl,
                           height: 200,
                           alignment: Alignment.centerLeft,

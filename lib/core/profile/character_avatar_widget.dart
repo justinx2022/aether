@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'user_profile.dart';
+import 'package:aether/core/performance/image_decode.dart';
 
 /// Renders genuine vector-crafted cinematic character art and natural landscapes
 /// for Aether profiles, with full support for photo avatars, selection rings,
@@ -59,6 +60,7 @@ class CharacterAvatarWidget extends StatelessWidget {
         borderRadius: clipRadius,
         child: hasImage
             ? Image.network(
+              cacheWidth: decodePx(context, size),
                 avatar.imageUrl!,
                 fit: BoxFit.cover,
                 width: isSelected ? (size - 10).clamp(16.0, size) : size,

@@ -6,10 +6,10 @@ import '../focus/app_focus.dart';
 
 /// The heading above a rail, a group of settings or a results section.
 ///
-/// One component so the vertical rhythm is the same everywhere: a short accent
-/// rule, the title, an optional subtitle, and an optional trailing action
-/// aligned to the baseline. The rule is the world's accent - cool on SKY, warm
-/// on GROUND - which is where the two worlds are most visible without shouting.
+/// One component so the vertical rhythm is the same everywhere: a bold title,
+/// an optional subtitle, and an optional trailing action aligned to the
+/// baseline - the streaming row heading. The accent rule is opt-in
+/// ([showRule]); rows read as plain bold type over the artwork.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
@@ -18,7 +18,7 @@ class SectionHeader extends StatelessWidget {
     this.action,
     this.padding = EdgeInsets.zero,
     this.compact = false,
-    this.showRule = true,
+    this.showRule = false,
   });
 
   final String title;
@@ -39,8 +39,8 @@ class SectionHeader extends StatelessWidget {
         (compact ? theme.textTheme.titleMedium : theme.textTheme.titleLarge)
             ?.copyWith(
               color: colors.textPrimary,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.2,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.3,
             );
 
     return Padding(
@@ -136,7 +136,7 @@ class _SectionHeaderActionState extends State<SectionHeaderAction> {
                       widget.label,
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: colors.textSecondary,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),

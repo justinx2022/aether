@@ -25,9 +25,16 @@ const _network = <String, String>{
   'demuxer-lavf-o': 'allowed_extensions=ALL',
 };
 
-/// Android: zero-copy MediaCodec decoding into a SurfaceTexture.
+/// Android: MediaCodec hardware decoding, copied back for the GL renderer.
+///
+/// media_kit draws Android video with vo=gpu (OpenGL into a Flutter
+/// texture). Plain 'mediacodec' only works with vo=mediacodec_embed; with
+/// vo=gpu mpv cannot use it and falls back to software decoding - the
+/// stutter TV boxes showed at 1080p and above. 'mediacodec-copy' is the
+/// hardware path that works with vo=gpu (media_kit's own default, auto-safe,
+/// resolves to it). The decoder actually used is logged at first frame.
 const _android = <String, String>{
-  'hwdec': 'mediacodec',
+  'hwdec': 'mediacodec-copy',
   'scale': 'bilinear',
   'cscale': 'bilinear',
   'framedrop': 'yes',
@@ -97,6 +104,10 @@ Future<void> applyMpvTuning(
     if (!kIsWeb && Platform.isWindows) ..._windows,
     if (!kIsWeb && (Platform.isAndroid || Platform.isWindows)) ..._network,
     if (settings?.hardwareDecoding == false) 'hwdec': 'no',
+    // Hand Dolby/DTS to the TV or soundbar undecoded; only when asked for,
+    // since a chain that cannot take it plays silence.
+    if (!kIsWeb && Platform.isAndroid && settings?.audioPassthrough == true)
+      'audio-spdif': 'ac3,eac3,dts,dts-hd,truehd',
     'demuxer-max-bytes': '${buffer.megabytes * 1024 * 1024}',
     'demuxer-max-back-bytes': '$cacheBehindBytes',
     'demuxer-readahead-secs': '${buffer.seconds}',

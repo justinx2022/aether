@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aether/features/explore/presentation/widgets/hover_border_gradient.dart';
@@ -119,6 +120,14 @@ void main() {
       );
 
       await tester.pumpWidget(host(subject(), media: const MediaQueryData()));
+      await tester.pump();
+      // The sweep runs only while hovered or focused (it was always-on
+      // before, which kept every card repainting), so hover it first.
+      expect(tester.hasRunningAnimations, isFalse);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.byType(HoverBorderGradient)));
       await tester.pump();
       expect(tester.hasRunningAnimations, isTrue);
 

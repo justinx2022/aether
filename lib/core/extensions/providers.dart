@@ -1,4 +1,5 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'services/jc2_sidecar_service.dart';
 import 'services/plugin_storage_service.dart';
 import 'services/repository_service.dart';
 
@@ -22,6 +23,12 @@ RepositoryService repositoryService(Ref ref) {
 @Riverpod(keepAlive: true)
 PluginStorageService pluginStorageService(Ref ref) {
   return PluginStorageService();
+}
+
+// JC2 wing.st Sidecar Service Provider
+@Riverpod(keepAlive: true)
+Jc2SidecarService jc2SidecarService(Ref ref) {
+  return Jc2SidecarService();
 }
 
 // Torrent Service Provider

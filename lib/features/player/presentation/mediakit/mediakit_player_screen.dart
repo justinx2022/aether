@@ -15,6 +15,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../../../core/domain/entity/multimedia_item.dart';
+import '../../../../core/logger/app_logger.dart';
 import '../../../../core/logger/playback_trace.dart';
 import '../../../../core/network/dio_client_provider.dart';
 import '../../data/subtitle_providers.dart';
@@ -23,6 +24,7 @@ import '../../../../core/services/buffered_video_saver.dart';
 import '../../../../core/services/local_proxy_service.dart';
 import '../../../../core/services/provider_health_service.dart';
 import '../../../../core/services/stream_prewarmer.dart';
+import '../../../../core/services/segment_prefetch_manager.dart';
 import '../../../settings/presentation/ai_settings_provider.dart';
 import '../../../../core/utils/app_utils.dart';
 import '../../../../core/utils/stream_quality_sorter.dart';
@@ -32,7 +34,11 @@ import '../../../../core/storage/history_repository.dart';
 import '../../../details/presentation/details_controller.dart';
 import '../../../settings/presentation/player_settings_provider.dart';
 import '../../domain/episode_navigator.dart';
+import '../../domain/engine_failover.dart';
 import '../../domain/hls_video_length.dart';
+import '../../domain/startup_clock.dart';
+import '../../domain/frame_rate_match.dart';
+import 'package:flutter_displaymode/flutter_displaymode.dart';
 import '../../domain/network_buffer.dart';
 import '../../domain/playback_progress.dart';
 import '../../domain/playback_tracker.dart';
@@ -58,6 +64,11 @@ import '../overlays/panel/player_subtitle_search_page.dart';
 import '../overlays/player_startup_view.dart';
 import '../overlays/side_car_fetch.dart';
 import '../overlays/side_car_subtitle_view.dart';
+import '../overlays/translated_embedded_subtitle_view.dart';
+import '../subtitle_auto_translate.dart';
+import '../../data/subtitle_translators.dart';
+import '../../domain/subtitle_translation.dart';
+import 'subtitle_translate_sheet.dart';
 import '../widgets/hotstar_player_style.dart';
 import '../widgets/player_chrome_overlays.dart';
 import '../widgets/player_control_components.dart';
@@ -65,7 +76,20 @@ import '../widgets/player_sheet_header.dart';
 import '../widgets/player_stream_widgets.dart';
 import 'mediakit_more_sheet.dart';
 import 'mediakit_subtitle_sheet.dart';
-import 'mpv_subtitle_playback.dart';
+import 'backend_subtitle_playback.dart';
+import '../engine/backend_video_surface.dart';
+import '../engine/vlc_engine_setup.dart';
+import '../../data/media_kit_backend.dart';
+import '../../data/vlc_backend.dart';
+import '../../domain/backend_watcher.dart';
+import '../../domain/playback_backend.dart';
+import '../../domain/playback_recovery.dart'
+    show
+        RenditionGovernor,
+        adaptiveMaxHeightFor,
+        hardwareDecodeAvailable,
+        kVideoHealthWindow,
+        videoHealthFor;
 import 'mpv_tuning.dart';
 import '../../../../shared/widgets/maturity_rating.dart';
 
@@ -83,6 +107,15 @@ class MediaKitPlayerScreen extends ConsumerStatefulWidget {
   /// resume point. Null on a normal open.
   final Duration? resumeAt;
 
+  /// Whether this screen was opened by the other engine's failover. A
+  /// hand-off engine never hands back automatically, so one dead stream
+  /// cannot bounce the viewer between two engines that both cannot play it.
+  final bool isEngineHandoff;
+
+  /// The engine to start on. A failover or the viewer's "try the other
+  /// engine" swaps it in place, under the same controls.
+  final PlaybackEngine initialEngine;
+
   const MediaKitPlayerScreen({
     super.key,
     required this.item,
@@ -90,6 +123,8 @@ class MediaKitPlayerScreen extends ConsumerStatefulWidget {
     this.episode,
     this.preloadedStreams,
     this.resumeAt,
+    this.isEngineHandoff = false,
+    this.initialEngine = PlaybackEngine.mediaKit,
   });
 
   @override
@@ -99,9 +134,52 @@ class MediaKitPlayerScreen extends ConsumerStatefulWidget {
 
 class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     with WidgetsBindingObserver {
-  late final Player _player;
-  late final VideoController _videoController;
-  late final Future<void> _mpvConfig;
+  /// The engine playing now. Not final: an engine hand-off replaces it in
+  /// place (see [_switchEngine]), and everything below reads it through
+  /// [_state] and the [PlaybackBackend] methods.
+  late PlaybackBackend _backend;
+
+  /// media_kit's picture; null while libVLC plays.
+  VideoController? _videoController;
+
+  /// mpv's one-time tuning, awaited before the first open on that engine.
+  Future<void> _mpvConfig = Future<void>.value();
+
+  /// Set once an engine hand-off has happened in this screen: the one
+  /// automatic hop per playback.
+  bool _handedOffEngine = false;
+
+  /// libVLC's rendition ceiling. Created with the first VLC engine.
+  RenditionGovernor? _rendition;
+
+  /// The current engine's changes, field by field. Re-attached to the new
+  /// engine on a hand-off; see [BackendWatcher].
+  late final BackendWatcher _watcher = BackendWatcher(
+    onPosition: _onEnginePosition,
+    onDuration: _onEngineDuration,
+    onVideoSize: _onEngineVideoSize,
+    onBuffer: _onEngineBuffer,
+    onPlaying: _onEnginePlaying,
+    onTracks: _onEngineTracks,
+    onActiveTracks: _onEngineTrack,
+    onBuffering: _onEngineBuffering,
+    onCompleted: _onEngineCompleted,
+    onError: _onEngineError,
+    onLog: _onEngineLog,
+    onAny: _onEngineSnapshot,
+  );
+
+  /// libVLC decoder-counter sampling, for [_rendition].
+  Timer? _decoderHealthTimer;
+  ({int displayed, int lost})? _decoderBaseline;
+  DateTime? _decoderWindowStart;
+
+  BackendSnapshot get _state => _backend.snapshot.value;
+
+  MediaKitBackend? get _mpv {
+    final b = _backend;
+    return b is MediaKitBackend ? b : null;
+  }
 
   /// Swipe brightness / volume, scrub and hold-for-2x. Engine-free.
   late final PlayerGestureController _gestures;
@@ -146,12 +224,25 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   DateTime? _trackSettlingUntil;
   Timer? _startupWatchdog;
   Timer? _midstreamStallWatchdog;
+
+  /// Armed by every jump of the clock - a seek, or a start at a resume point.
+  /// See [_armSeekStallCheck].
+  Timer? _seekStallTimer;
+
+  /// Engine log lines that mark the broken fragmented-MP4 seek (see
+  /// [isBrokenSeekSignature]), counted so a seek can be judged by what
+  /// arrived after it.
+  int _brokenSeekSignatures = 0;
   DateTime? _attemptOpenedAt;
   Duration _attemptStartAt = Duration.zero;
   bool _hasAppliedResumeSeek = false;
   bool _attemptHasVideoTrack = false;
   bool _attemptSawVideoParamsReset = false;
   String _attemptProviderId = '';
+
+  /// Whether this attempt's clock has really started moving. Video
+  /// dimensions alone are not enough: see [StartupClock].
+  final StartupClock _startupClock = StartupClock();
 
   /// Whether the current source has already been reopened through the local
   /// proxy after opening without drawing. One turn per source: a silent open
@@ -206,22 +297,37 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
 
   /// The clock the overlaid files are timed off: media_kit's position and
   /// playing state, plus the delay set in the subtitles sheet.
-  late final MpvSubtitlePlayback _subtitlePlayback = MpvSubtitlePlayback(
-    _player,
-  );
+  late final BackendSubtitlePlayback _subtitlePlayback =
+      BackendSubtitlePlayback(() => _backend);
+
+  /// Auto-translate of whichever subtitle is on. See [SubtitleAutoTranslate].
+  late final SubtitleAutoTranslate _autoTranslate;
+
+  /// Whether auto-translate is drawing a track inside the video, in place of
+  /// media_kit's own subtitle view.
+  bool _coversEmbedded = false;
+
+  /// Whether the video has put its first frame on screen.
+  bool _firstFrameShown = false;
+
+  /// Subtitles of every kind - Aether's files, mpv's tracks, translations -
+  /// wait for the picture: none is drawn over the startup screen, or before
+  /// the first frame of what is opening.
+  bool get _subtitlesMayShow =>
+      _firstFrameShown && !_isLoading && !_isSwitching;
 
   /// The tracks inside the video, mirrored for the sheet. media_kit owns both
   /// the list and the selection; these only echo what it last said.
-  final ValueNotifier<List<SubtitleTrack>> _embeddedSubtitles = ValueNotifier(
-    const <SubtitleTrack>[],
+  final ValueNotifier<List<BackendTrack>> _embeddedSubtitles = ValueNotifier(
+    const <BackendTrack>[],
   );
   final ValueNotifier<String?> _activeEmbeddedSubtitle = ValueNotifier(null);
 
   /// The video tracks inside the media (e.g. HLS renditions), mirrored for manual quality choice.
-  final ValueNotifier<List<VideoTrack>> _videoTracks = ValueNotifier(
-    const <VideoTrack>[],
+  final ValueNotifier<List<BackendTrack>> _videoTracks = ValueNotifier(
+    const <BackendTrack>[],
   );
-  final ValueNotifier<VideoTrack?> _currentVideoTrack = ValueNotifier(null);
+  final ValueNotifier<BackendTrack?> _currentVideoTrack = ValueNotifier(null);
 
   /// Manual quality override chosen by the viewer (e.g. '1080p', '720p', 'Auto')
   String? _manualQualitySelection;
@@ -317,8 +423,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     } catch (_) {}
   }
 
-  NativePlayer? get _native =>
-      _player.platform is NativePlayer ? _player.platform as NativePlayer : null;
+  NativePlayer? get _native => _mpv?.native;
 
   Future<void> _toggleDialogueBoost() async {
     final native = _native;
@@ -420,7 +525,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     } else {
       _sleepTimer = Timer(Duration(minutes: minutes), () {
         if (!_disposed && mounted) {
-          _player.pause();
+          _backend.pause();
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Sleep timer paused playback')),
           );
@@ -454,17 +559,24 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   @override
   void initState() {
     super.initState();
+    // One line per screen, so a log can tell a second player screen from a
+    // second start inside the same one.
+    talker.info(
+      '[perf] mediakit · screen-init id=${identityHashCode(this)} '
+      'key=${StreamPrewarmer.fingerprint(widget.videoUrl)} '
+      'handoff=${widget.isEngineHandoff}',
+    );
     WidgetsBinding.instance.addObserver(this);
     _gestures = PlayerGestureController(
       readSettings: () => _settings ?? const PlayerSettings(),
       readPosition: () => _position,
       readDuration: () => _duration,
       canSeek: () => _duration > Duration.zero,
-      seekTo: (target) => unawaited(_player.seek(target)),
-      readEngineVolume: () => _player.state.volume,
-      setEngineVolume: (v) => unawaited(_player.setVolume(v)),
-      readRate: () => _player.state.rate,
-      setRate: (r) => unawaited(_player.setRate(r)),
+      seekTo: (target) => unawaited(_backend.seekTo(target)),
+      readEngineVolume: () => _state.volume,
+      setEngineVolume: (v) => unawaited(_backend.setVolume(v)),
+      readRate: () => _state.rate,
+      setRate: (r) => unawaited(_backend.setRate(r)),
       routing: () => VolumeRouting.of(_form),
       isDesktop:
           !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS),
@@ -515,25 +627,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
           return e.url == widget.videoUrl || (u1.isNotEmpty && u1 == u2);
         });
 
-    _player = Player(
-      configuration: PlayerConfiguration(
-        title: 'Aether',
-        bufferSize: _bufferPlan().megabytes * 1024 * 1024,
-        // `info`, not `error`: a source that opens and then draws nothing
-        // usually has no error to report, only messages about what it was
-        // waiting on. They are kept in [_mpvLogTail] and surfaced in-app when
-        // the startup watchdog fires.
-        logLevel: MPVLogLevel.info,
-      ),
-    );
-
-    _videoController = VideoController(
-      _player,
-      configuration: VideoControllerConfiguration(
-        enableHardwareAcceleration: _settings?.hardwareDecoding ?? true,
-        hwdec: Platform.isWindows ? 'auto-copy' : 'auto',
-      ),
-    );
+    _backend = _createBackend(widget.initialEngine);
 
     _sideCars = SideCarSubtitles(
       fetch: (url, headers) => _read(sideCarFetchProvider)(url, headers),
@@ -541,7 +635,17 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     );
     _sideCars.addListener(_onSideCars);
 
-    _mpvConfig = _applyMpvOptimizations();
+    _autoTranslate = SubtitleAutoTranslate(
+      translation: SubtitleTranslation(
+        translator: _read(subtitleTranslatorProvider)(),
+        cache: _read(subtitleTranslationCacheProvider),
+      ),
+      sideCars: _sideCars,
+      playback: _subtitlePlayback,
+      embeddedTracks: _embeddedSubtitles,
+      activeEmbeddedId: _activeEmbeddedSubtitle,
+      mediaKey: () => _currentVideoUrl,
+    )..addListener(_onAutoTranslate);
     _listenPlayerStreams();
     _startPlayback();
     _startControlsTimer();
@@ -611,10 +715,13 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     );
   }
 
-  Future<void> _applyMpvOptimizations() {
+  Future<void> _applyMpvOptimizations(Player player) {
     final plan = _bufferPlan();
+    SegmentPrefetchManager.instance.configureFor(
+      _read(deviceProfileProvider).asData?.value.tier ?? DeviceTier.standard,
+    );
     return applyMpvTuning(
-      _player,
+      player,
       settings: _settings,
       buffer: plan,
       ai: _read(aiSettingsProvider).asData?.value,
@@ -683,6 +790,11 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       _tracker = null;
 
       rollForwardHistory(read: _read, item: _item, next: next);
+      _trace?.lap(
+        'advance',
+        'to=S${next.season}E${next.episode} at=${_position.inSeconds}s '
+            'of=${_duration.inSeconds}s',
+      );
       await _startEpisode(next, isAdvance: true);
     } finally {
       _advancing = false;
@@ -781,7 +893,9 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       _hasPrewarmedNextEpisode = false;
     });
 
-    await _player.stop();
+    await _backend.stop();
+    // A new title starts at the device's rendition ceiling again.
+    _rendition?.reset();
     // The viewer can leave while the engine is stopping; the fields below are
     // rebuilt state, and touching them after dispose is a crash.
     if (_disposed || !mounted) return;
@@ -789,13 +903,16 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _errorRecoveryTimer?.cancel();
     _trackSwitchWatchdog?.cancel();
     _startupWatchdog?.cancel();
+    _seekStallTimer?.cancel();
     _midstreamStallWatchdog?.cancel();
     _torrentStatusTimer?.cancel();
     _torrentStatusTimer?.cancel();
     _startupWatchdog = null;
     _attemptOpenedAt = null;
     _attemptHasVideoTrack = false;
-    _attemptSawVideoParamsReset = false;
+    _startupClock.reset();
+    _hasViewerPausedDuringStartup = false;
+    _attemptSawVideoParamsReset = !_state.hasVideo;
     _attemptProviderId = '';
     _attemptTriedProxy = false;
     _attemptTriedDirect = false;
@@ -810,322 +927,368 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     await _startPlayback(isAdvance: isAdvance);
   }
 
+  /// Subscribes to the current engine. Every handler below receives what
+  /// changed in the [PlaybackBackend] snapshot, whichever engine produced it,
+  /// so the recovery logic (startup watchdog, seek-stall check, early-end,
+  /// stall failover) runs unchanged on media_kit and libVLC.
   void _listenPlayerStreams() {
-    _subscriptions.add(
-      _player.stream.position.listen((pos) {
-        if (_disposed || !mounted) return;
-        // Kept current for seeking, resume and progress either way; only the
-        // chrome draws it, so with the chrome away there is nothing to repaint.
-        // The player emits this several times a second, and rebuilding the
-        // whole screen for a number nobody can see is the most expensive thing
-        // an idle video does.
-        _position = pos;
-        _subtitlePlayback.tick(pos);
-        _maybeRecordProgress(pos);
+    _watcher.attach(_backend);
+    _startDecoderHealth();
+  }
 
-        final remaining = _duration - pos;
+  /// The reverse of [_listenPlayerStreams], before the engine is replaced or
+  /// disposed.
+  void _unlistenPlayerStreams() {
+    _watcher.detach();
+    _decoderHealthTimer?.cancel();
+    _decoderHealthTimer = null;
+  }
 
-        // Speculatively pre-warm next episode at 80% progress (Netflix Warm Start)
-        if (_hasNextEpisode &&
-            !_hasPrewarmedNextEpisode &&
-            _duration > const Duration(minutes: 3) &&
-            pos.inMilliseconds / _duration.inMilliseconds >= 0.80) {
-          _hasPrewarmedNextEpisode = true;
-          final next = _nextEpisode;
-          if (next != null) {
-            unawaited(
-              StreamPrewarmer.instance.prewarm(
-                item: _item,
-                targetUrl: next.url,
-                read: _read,
-                episode: next,
-              ),
-            );
-          }
-        }
+  void _onEngineSnapshot(BackendSnapshot s) {
+    if (_disposed) return;
+    // libVLC has no first-frame future: a known picture size on a moving
+    // clock is the first frame.
+    if (!_firstFrameShown &&
+        _backend is VlcBackend &&
+        s.hasVideo &&
+        _startupClock.isMoving &&
+        mounted) {
+      setState(() => _firstFrameShown = true);
+    }
+  }
 
-        // Offer Next Episode for the same fifteen seconds its countdown shows.
-        // Offering it earlier left the card counting down from fifteen while
-        // twenty seconds of the episode were still to play, so the advance it
-        // took was a skip.
-        if (_hasNextEpisode &&
-            !_nextEpisodeDeclined &&
-            (_settings?.showEpisodes ?? true) &&
-            _duration > const Duration(minutes: 5)) {
-          if (remaining > Duration.zero &&
-              remaining <= const Duration(seconds: 15)) {
-            if (_nextEpisodeOffer == null) {
-              setState(() => _nextEpisodeOffer = _nextEpisode);
-            }
-          }
-        }
+  void _onEnginePosition(Duration pos) {
+    if (_disposed || !mounted) return;
+    // Kept current for seeking, resume and progress either way; only the
+    // chrome draws it, so with the chrome away there is nothing to repaint.
+    // The player emits this several times a second, and rebuilding the
+    // whole screen for a number nobody can see is the most expensive thing
+    // an idle video does.
+    if ((pos - _position).abs() > const Duration(seconds: 3)) {
+      _armSeekStallCheck(pos);
+    }
+    _position = pos;
+    if (_attemptOpenedAt != null &&
+        !_startupClock.isMoving &&
+        _startupClock.observe(pos)) {
+      _onStartupClockMoving();
+    }
+    _subtitlePlayback.tick(pos);
+    _maybeRecordProgress(pos);
 
-        if (_controlsVisible || _isDragging) {
-          setState(() {});
-        }
-      }),
-    );
+    final remaining = _duration - pos;
 
-    _subscriptions.add(
-      _player.stream.duration.listen((dur) {
-        if (_disposed || !mounted) return;
-        setState(() => _duration = dur);
-        if (dur > Duration.zero &&
-            _attemptStartAt > Duration.zero &&
-            !_hasAppliedResumeSeek &&
-            _position < const Duration(seconds: 3) &&
-            dur > _attemptStartAt) {
-          _hasAppliedResumeSeek = true;
-          unawaited(_player.seek(_attemptStartAt));
-        }
-      }),
-    );
-
-    _subscriptions.add(
-      _player.stream.videoParams.listen((params) {
-        if (_disposed || _attemptOpenedAt == null) return;
-        // libmpv emits empty video parameters when a new file is opened. Wait
-        // for that reset before accepting dimensions, so a late event from
-        // the previous source cannot satisfy this attempt's startup check.
-        if ((params.w ?? 0) <= 0 || (params.h ?? 0) <= 0) {
-          _attemptSawVideoParamsReset = true;
-          return;
-        }
-        if (!_attemptSawVideoParamsReset || _attemptHasVideoTrack) return;
-        final openedAt = _attemptOpenedAt!;
-        final elapsed = DateTime.now().difference(openedAt);
-        _attemptHasVideoTrack = true;
-        _startupWatchdog?.cancel();
-        _startupWatchdog = null;
-        _trace?.lap(
-          'video-ready',
-          'attempt=$_attemptIndex ${params.w}x${params.h} '
-              'since-open=${elapsed.inMilliseconds}ms',
+    // Speculatively pre-warm next episode at 80% progress (Netflix Warm Start)
+    if (_hasNextEpisode &&
+        !_hasPrewarmedNextEpisode &&
+        _duration > const Duration(minutes: 3) &&
+        pos.inMilliseconds / _duration.inMilliseconds >= 0.80) {
+      _hasPrewarmedNextEpisode = true;
+      final next = _nextEpisode;
+      if (next != null) {
+        unawaited(
+          StreamPrewarmer.instance.prewarm(
+            item: _item,
+            targetUrl: next.url,
+            read: _read,
+            episode: next,
+          ),
         );
-        _recordProviderHealth(success: true, responseTime: elapsed);
+      }
+    }
 
-        // Fallback: If player began rendering at 0 despite an explicit resume position, seek now
+    // Offer Next Episode for the same fifteen seconds its countdown shows.
+    // Offering it earlier left the card counting down from fifteen while
+    // twenty seconds of the episode were still to play, so the advance it
+    // took was a skip.
+    if (_hasNextEpisode &&
+        !_nextEpisodeDeclined &&
+        (_settings?.showEpisodes ?? true) &&
+        _duration > const Duration(minutes: 5)) {
+      if (remaining > Duration.zero &&
+          remaining <= const Duration(seconds: 15)) {
+        if (_nextEpisodeOffer == null) {
+          setState(() => _nextEpisodeOffer = _nextEpisode);
+        }
+      }
+    }
+
+    if (_controlsVisible || _isDragging) {
+      setState(() {});
+    }
+  }
+
+  void _onEngineDuration(Duration dur) {
+    if (_disposed || !mounted) return;
+    setState(() => _duration = dur);
+    if (dur > Duration.zero &&
+        _attemptStartAt > Duration.zero &&
+        !_hasAppliedResumeSeek &&
+        _position < const Duration(seconds: 3) &&
+        dur > _attemptStartAt) {
+      _hasAppliedResumeSeek = true;
+      unawaited(_backend.seekTo(_attemptStartAt));
+    }
+  }
+
+  void _onEngineBuffer(Duration buf) {
+    if (_disposed || !mounted) return;
+    setState(() => _buffer = buf);
+  }
+
+  void _onEnginePlaying(bool isPlaying) {
+    if (_disposed || !mounted) return;
+    _subtitlePlayback.tick();
+    setState(() {
+      _playing = isPlaying;
+      if (isPlaying) {
+        _isLoading = false;
+        _isBuffering = false;
+        _isSwitching = false;
+        _hasPlayedOnce = true;
+        _ended = null;
+        if (_resumeHintPosition != null && !_resumeHintOffered) {
+          _resumeHintOffered = true;
+          _showResumeHint = true;
+        }
+
         if (_attemptStartAt > Duration.zero &&
             !_hasAppliedResumeSeek &&
             _position < const Duration(seconds: 3) &&
             _duration > _attemptStartAt) {
           _hasAppliedResumeSeek = true;
-          unawaited(_player.seek(_attemptStartAt));
+          unawaited(_backend.seekTo(_attemptStartAt));
         }
-      }),
-    );
+      }
+    });
+  }
 
-    _subscriptions.add(
-      _player.stream.buffer.listen((buf) {
+  void _onEngineBuffering(bool isBuffering) {
+    if (_disposed || !mounted) return;
+    if (isBuffering) {
+      // A wait for data never lowers libVLC's ceiling, and voids the decoder
+      // window it falls in. See [RenditionGovernor].
+      _rendition?.noteStall(DateTime.now());
+      _decoderBaseline = null;
+    }
+    // Rebuilding the demuxer for a newly chosen audio rendition briefly
+    // empties the buffer. Painting a spinner over the picture for that
+    // makes a normal track change look like a stall.
+    if (isBuffering && _isSettlingTrackChange) return;
+    setState(() => _isBuffering = isBuffering);
+
+    if (isBuffering &&
+        _attemptHasVideoTrack &&
+        !_isLoading &&
+        !_isSwitching) {
+      _midstreamStallWatchdog?.cancel();
+      _midstreamStallWatchdog = Timer(const Duration(milliseconds: 12000), () {
         if (_disposed || !mounted) return;
-        setState(() => _buffer = buf);
-      }),
-    );
-
-    _subscriptions.add(
-      _player.stream.playing.listen((isPlaying) {
-        if (_disposed || !mounted) return;
-        _subtitlePlayback.tick();
-        setState(() {
-          _playing = isPlaying;
-          if (isPlaying) {
-            _isLoading = false;
-            _isBuffering = false;
-            _isSwitching = false;
-            _hasPlayedOnce = true;
-            _ended = null;
-            if (_resumeHintPosition != null && !_resumeHintOffered) {
-              _resumeHintOffered = true;
-              _showResumeHint = true;
-            }
-
-            if (_attemptStartAt > Duration.zero &&
-                !_hasAppliedResumeSeek &&
-                _position < const Duration(seconds: 3) &&
-                _duration > _attemptStartAt) {
-              _hasAppliedResumeSeek = true;
-              unawaited(_player.seek(_attemptStartAt));
-            }
+        if (_isBuffering && _state.isPlaying) {
+          if (kDebugMode) {
+            debugPrint(
+              '[MediaKit] Mid-stream socket stall (>12000ms). Hot-swapping to shadow mirror at $_position...',
+            );
           }
-        });
-      }),
-    );
-
-    _subscriptions.add(
-      _player.stream.tracks.listen((tracks) {
-        if (_disposed) return;
-        // mpv's own choices - `no` and `auto` - are not tracks a viewer can
-        // pick; the sheet offers Off itself.
-        final list = [
-          for (final track in tracks.subtitle)
-            if (track.id != 'no' && track.id != 'auto') track,
-        ];
-        _embeddedSubtitles.value = list;
-
-        final vList = [
-          for (final track in tracks.video)
-            if (track.id != 'no' && track.id != 'auto') track,
-        ];
-        _videoTracks.value = vList;
-
-        // Auto-select preferred embedded subtitle if none is active and user didn't disable
-        if (!_viewerChoseSubtitle &&
-            _sideCars.active == null &&
-            !_subtitlesOffPending &&
-            list.isNotEmpty) {
-          final prefCode = _read(subtitleLanguageProvider);
-          final preferred = preferredSubtitleIndex([
-            for (final t in list) t.language ?? t.title ?? '',
-          ], prefCode);
-          if (preferred != null && preferred < list.length) {
-            unawaited(_player.setSubtitleTrack(list[preferred]));
-          }
+          _recordProviderHealth(success: false, reason: 'mid-stream stall');
+          _failoverNext();
         }
+      });
+    } else {
+      _midstreamStallWatchdog?.cancel();
+    }
+  }
 
-        // Auto-select English audio track by default if multiple audio tracks exist and user hasn't chosen
-        if (!_viewerChoseAudio && tracks.audio.length > 1) {
-          final curAudio = _player.state.track.audio;
-          final isEnglish = (curAudio.language?.toLowerCase().startsWith('en') ?? false) ||
-              (curAudio.title?.toLowerCase().contains('eng') ?? false);
-          if (!isEnglish) {
-            final engTrack = tracks.audio.firstWhereOrNull((t) {
-              if (t.id == 'no' || t.id == 'auto') return false;
-              final lang = t.language?.toLowerCase() ?? '';
-              final title = t.title?.toLowerCase() ?? '';
-              return lang.startsWith('en') ||
-                  title.contains('english') ||
-                  title.contains('eng');
-            });
-            if (engTrack != null && engTrack.id != curAudio.id) {
-              _holdThroughTrackChange();
-              unawaited(_player.setAudioTrack(engTrack));
-            }
-          }
-        }
-      }),
-    );
+  void _onEngineCompleted(bool completed) {
+    if (_disposed || !mounted) return;
+    if (!completed) return;
+    // A completed event arriving while a new source is opening is the
+    // stream we are leaving, not the one we are on.
+    if (_isLoading || _isSwitching || _isSettlingTrackChange) return;
+    // A source that never played, or stopped well short of its end, has
+    // failed rather than finished. Moving on to the next episode then is
+    // the "episode jumping" viewers saw; try the next source for this
+    // episode instead, from where it broke.
+    if (!isRealEnd(
+      played: _startupClock.isMoving,
+      position: _position,
+      duration: _duration,
+    )) {
+      _trace?.warn(
+        'early-end',
+        'attempt=$_attemptIndex at=${_position.inSeconds}s '
+            'of=${_duration.inSeconds}s played=${_startupClock.isMoving}',
+      );
+      _recordProviderHealth(
+        success: false,
+        reason: 'ended early at ${_position.inSeconds}s',
+      );
+      _failoverNext();
+      return;
+    }
+    _recordFinalProgress();
+    if (_hasNextEpisode && !_nextEpisodeDeclined) {
+      _advance();
+    } else if (_hasPlayedOnce) {
+      // Nothing follows, or the viewer turned the auto-advance down. Say
+      // so, rather than leaving a dead last frame.
+      setState(
+        () => _ended = _hasNextEpisode
+            ? EndedKind.declinedNext
+            : EndedKind.finished,
+      );
+    }
+  }
 
-    _subscriptions.add(
-      _player.stream.track.listen((track) {
-        if (_disposed) return;
-        final subtitle = track.subtitle;
-        _activeEmbeddedSubtitle.value =
-            subtitle.id == 'no' || subtitle.id == 'auto' ? null : subtitle.id;
-        _currentVideoTrack.value = track.video;
-        _applySubtitleDefault(subtitle.id);
-      }),
-    );
-
-    _subscriptions.add(
-      _player.stream.buffering.listen((isBuffering) {
-        if (_disposed || !mounted) return;
-        // Rebuilding the demuxer for a newly chosen audio rendition briefly
-        // empties the buffer. Painting a spinner over the picture for that
-        // makes a normal track change look like a stall.
-        if (isBuffering && _isSettlingTrackChange) return;
-        setState(() => _isBuffering = isBuffering);
-
-        if (isBuffering &&
-            _attemptHasVideoTrack &&
-            !_isLoading &&
-            !_isSwitching) {
-          _midstreamStallWatchdog?.cancel();
-          _midstreamStallWatchdog = Timer(const Duration(milliseconds: 12000), () {
-            if (_disposed || !mounted) return;
-            if (_isBuffering && _player.state.playing) {
-              if (kDebugMode) {
-                debugPrint(
-                  '[MediaKit] Mid-stream socket stall (>12000ms). Hot-swapping to shadow mirror at $_position...',
-                );
-              }
-              _recordProviderHealth(success: false, reason: 'mid-stream stall');
-              _failoverNext();
-            }
-          });
+  void _onEngineError(String err) {
+    if (_disposed || !mounted) return;
+    if (kDebugMode) debugPrint('[MediaKit] Player Error: $err');
+    // Kept for the health score and the final message: "playback error"
+    // alone says nothing about whether the link 404'd or the decoder
+    // refused the codec.
+    _lastEngineError = err.trim();
+    _trace?.warn('engine-error', _lastEngineError);
+    // libmpv reports an error while it rebuilds the demuxer for a track
+    // change. Failing over on that is what made track switching reload
+    // the whole link.
+    if (_isSettlingTrackChange) return;
+    // A decoder rejecting some packets on a stream that is already
+    // playing reports it hundreds of times a second while playback
+    // carries on. That is not a dead source: no recovery is armed and the
+    // provider is not scored for it. A stream that really stops is still
+    // caught by the stall watchdog.
+    if (_startupClock.isMoving && isDecodeGlitch(err)) return;
+    // mpv falls back to reading an HLS playlist as plain text when the
+    // stream cannot be opened, then tries every segment as its own file
+    // and reports this error for each. Three in a row before video track
+    // parameters appear means this open path is unusable: try the other
+    // path before moving on to another source.
+    if (!_attemptHasVideoTrack &&
+        err.contains('Failed to recognize file format')) {
+      _unrecognizedFormatErrors++;
+      if (_unrecognizedFormatErrors >= 3) {
+        _unrecognizedFormatErrors = 0;
+        // A proxied HLS playlist can be readable while the CDN rejects
+        // the rewritten segment requests. The direct reopen is cheap and
+        // has recovered these sources in a few seconds; don't score the
+        // provider as dead or wait for the silent-open watchdog first.
+        if (!_attemptTriedProxy) {
+          _errorRecoveryTimer?.cancel();
+          unawaited(_retryProxyAfterBadFormat(_openToken));
+        } else if (!_attemptTriedDirect) {
+          _errorRecoveryTimer?.cancel();
+          unawaited(_retryDirectAfterBadFormat(_openToken));
         } else {
-          _midstreamStallWatchdog?.cancel();
-        }
-      }),
-    );
-
-    _subscriptions.add(
-      _player.stream.completed.listen((completed) {
-        if (_disposed || !mounted) return;
-        if (!completed) return;
-        // A completed event arriving while a new source is opening is the
-        // stream we are leaving, not the one we are on.
-        if (_isLoading || _isSwitching || _isSettlingTrackChange) return;
-        _recordFinalProgress();
-        if (_hasNextEpisode && !_nextEpisodeDeclined) {
-          _advance();
-        } else if (_hasPlayedOnce) {
-          // Nothing follows, or the viewer turned the auto-advance down. Say
-          // so, rather than leaving a dead last frame.
-          setState(
-            () => _ended = _hasNextEpisode
-                ? EndedKind.declinedNext
-                : EndedKind.finished,
+          _trace?.warn('bad-format', 'attempt=$_attemptIndex');
+          _recordProviderHealth(
+            success: false,
+            reason: 'stream not recognised',
           );
+          _failoverNext();
         }
-      }),
-    );
+        return;
+      }
+    }
+    _scheduleErrorRecovery();
+  }
 
-    _subscriptions.add(
-      _player.stream.log.listen((line) {
-        if (_disposed) return;
-        final text = line.text.trim();
-        if (text.isEmpty) return;
-        _rememberMpvLine('${line.level}|${line.prefix}|$text');
-      }),
+  /// The picture size changed; [params] is the snapshot carrying it. An empty
+  /// size is the engine resetting for newly opened media.
+  void _onEngineVideoSize(BackendSnapshot params) {
+    if (_disposed || _attemptOpenedAt == null) return;
+    // libmpv emits empty video parameters when a new file is opened. Wait
+    // for that reset before accepting dimensions, so a late event from
+    // the previous source cannot satisfy this attempt's startup check.
+    if (!params.hasVideo) {
+      _attemptSawVideoParamsReset = true;
+      return;
+    }
+    if (!_attemptSawVideoParamsReset || _attemptHasVideoTrack) return;
+    final openedAt = _attemptOpenedAt!;
+    final elapsed = DateTime.now().difference(openedAt);
+    _attemptHasVideoTrack = true;
+    // The startup watchdog stays armed: dimensions are not playback. It
+    // stands down when the clock moves (see _onStartupClockMoving).
+    _trace?.lap(
+      'video-ready',
+      'attempt=$_attemptIndex ${params.videoWidth}x${params.videoHeight} '
+          'since-open=${elapsed.inMilliseconds}ms',
     );
+    unawaited(_checkForImageDisguise(_openToken));
 
-    _subscriptions.add(
-      _player.stream.error.listen((err) {
-        if (_disposed || !mounted) return;
-        if (kDebugMode) debugPrint('[MediaKit] Player Error: $err');
-        // Kept for the health score and the final message: "playback error"
-        // alone says nothing about whether the link 404'd or the decoder
-        // refused the codec.
-        _lastEngineError = err.trim();
-        _trace?.warn('engine-error', _lastEngineError);
-        // libmpv reports an error while it rebuilds the demuxer for a track
-        // change. Failing over on that is what made track switching reload
-        // the whole link.
-        if (_isSettlingTrackChange) return;
-        // mpv falls back to reading an HLS playlist as plain text when the
-        // stream cannot be opened, then tries every segment as its own file
-        // and reports this error for each. Three in a row before video track
-        // parameters appear means this open path is unusable: try the other
-        // path before moving on to another source.
-        if (!_attemptHasVideoTrack &&
-            err.contains('Failed to recognize file format')) {
-          _unrecognizedFormatErrors++;
-          if (_unrecognizedFormatErrors >= 3) {
-            _unrecognizedFormatErrors = 0;
-            // A proxied HLS playlist can be readable while the CDN rejects
-            // the rewritten segment requests. The direct reopen is cheap and
-            // has recovered these sources in a few seconds; don't score the
-            // provider as dead or wait for the silent-open watchdog first.
-            if (!_attemptTriedProxy) {
-              _errorRecoveryTimer?.cancel();
-              unawaited(_retryProxyAfterBadFormat(_openToken));
-            } else if (!_attemptTriedDirect) {
-              _errorRecoveryTimer?.cancel();
-              unawaited(_retryDirectAfterBadFormat(_openToken));
-            } else {
-              _trace?.warn('bad-format', 'attempt=$_attemptIndex');
-              _recordProviderHealth(
-                success: false,
-                reason: 'stream not recognised',
-              );
-              _failoverNext();
-            }
-            return;
-          }
+    // Fallback: If player began rendering at 0 despite an explicit resume position, seek now
+    if (_attemptStartAt > Duration.zero &&
+        !_hasAppliedResumeSeek &&
+        _position < const Duration(seconds: 3) &&
+        _duration > _attemptStartAt) {
+      _hasAppliedResumeSeek = true;
+      unawaited(_backend.seekTo(_attemptStartAt));
+    }
+  }
+
+  void _onEngineTracks(BackendSnapshot tracks) {
+    if (_disposed) return;
+    // Real tracks only: the backend has already dropped the engine's own
+    // "no" / "auto" entries; the sheet offers Off itself.
+    final list = tracks.subtitleTracks;
+    _embeddedSubtitles.value = list;
+    _videoTracks.value = tracks.videoTracks;
+
+    // Auto-select preferred embedded subtitle if none is active and user didn't disable
+    if (!_viewerChoseSubtitle &&
+        _sideCars.active == null &&
+        !_subtitlesOffPending &&
+        list.isNotEmpty) {
+      final prefCode = _read(subtitleLanguageProvider);
+      final preferred = preferredSubtitleIndex([
+        for (final t in list) t.language ?? t.title ?? '',
+      ], prefCode);
+      if (preferred != null &&
+          preferred < list.length &&
+          tracks.activeSubtitleId != list[preferred].id) {
+        unawaited(_backend.setSubtitleTrack(list[preferred].id));
+      }
+    }
+
+    // Auto-select English audio track by default if multiple audio tracks exist and user hasn't chosen
+    final audio = tracks.audioTracks;
+    if (!_viewerChoseAudio && audio.length > 1) {
+      final curAudio = audio.firstWhereOrNull(
+        (t) => t.id == tracks.activeAudioId,
+      );
+      final isEnglish =
+          (curAudio?.language?.toLowerCase().startsWith('en') ?? false) ||
+          (curAudio?.title?.toLowerCase().contains('eng') ?? false);
+      if (!isEnglish) {
+        final engTrack = audio.firstWhereOrNull((t) {
+          final lang = t.language?.toLowerCase() ?? '';
+          final title = t.title?.toLowerCase() ?? '';
+          return lang.startsWith('en') ||
+              title.contains('english') ||
+              title.contains('eng');
+        });
+        if (engTrack != null && engTrack.id != tracks.activeAudioId) {
+          _holdThroughTrackChange();
+          unawaited(_backend.setAudioTrack(engTrack.id));
         }
-        _scheduleErrorRecovery();
-      }),
+      }
+    }
+  }
+
+  void _onEngineTrack(BackendSnapshot track) {
+    if (_disposed) return;
+    final subtitleId = track.activeSubtitleId;
+    _activeEmbeddedSubtitle.value = subtitleId;
+    _currentVideoTrack.value = track.videoTracks.firstWhereOrNull(
+      (t) => t.id == track.activeVideoId,
     );
+    _applySubtitleDefault(subtitleId ?? 'no');
+  }
+
+  void _onEngineLog(String line) {
+    if (_disposed) return;
+    if (isBrokenSeekSignature(line)) _brokenSeekSignatures++;
+    _rememberMpvLine(line);
   }
 
   bool get _isSettlingTrackChange {
@@ -1167,7 +1330,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
 
   void _holdThroughTrackChange() {
     _trackSettlingUntil = DateTime.now().add(const Duration(seconds: 3));
-    final wasPlaying = _player.state.playing;
+    final wasPlaying = _state.isPlaying;
     _trackSwitchWatchdog?.cancel();
     if (!wasPlaying) return;
     // If the engine comes out of a rendition change stopped rather than
@@ -1175,8 +1338,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     // settle window and is handled by _scheduleErrorRecovery.
     _trackSwitchWatchdog = Timer(const Duration(seconds: 3), () {
       if (_disposed || !mounted) return;
-      if (_player.state.playing) return;
-      unawaited(_player.play());
+      if (_state.isPlaying) return;
+      unawaited(_backend.play());
     });
   }
 
@@ -1188,21 +1351,12 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _errorRecoveryTimer?.cancel();
     _errorRecoveryTimer = Timer(const Duration(milliseconds: 2500), () {
       if (_disposed || !mounted) return;
-      final state = _player.state;
-      if (state.playing) return;
-      // A source the engine could not open at all - a CDN answering 403 to
-      // the engine's bare request because it wants the browser-only Origin
-      // header mpv never sends - gets one turn through the local proxy,
-      // which carries the source's own headers upstream, before another
-      // provider is tried.
-      final streams = _resolved?.streams ?? _candidates;
-      final isTorrent = _attemptIndex >= 0 &&
-          _attemptIndex < streams.length &&
-          isTorrentSource(streams[_attemptIndex]);
-      if (!isTorrent && !_attemptTriedProxy) {
-        unawaited(_retryProxyAfterEngineError(_openToken));
-        return;
-      }
+      final state = _state;
+      // "Playing" only means not paused: after "Failed to open" mpv keeps that
+      // flag with nothing loaded, and this check used to stand down there and
+      // leave the viewer on a spinner. A clock that has moved is real
+      // playback; one that never did is a failed source.
+      if (state.isPlaying && _startupClock.isMoving) return;
       _recordProviderHealth(
         success: false,
         reason: _lastEngineError.isEmpty
@@ -1211,36 +1365,6 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       );
       _failoverNext();
     });
-  }
-
-  /// Retries a source the engine refused through the local proxy before
-  /// failing over.
-  ///
-  /// The proxy forwards the source's own headers (Origin, Referer, UA) on
-  /// every request and hands mpv a plain localhost URL that needs none, so a
-  /// header-gated CDN that answered 403 to the direct open plays here.
-  Future<void> _retryProxyAfterEngineError(int token) async {
-    final streams = _resolved?.streams ?? _candidates;
-    if (_attemptIndex < 0 || _attemptIndex >= streams.length) return;
-    final stream = streams[_attemptIndex];
-    final url = AppUtils.normalizeUrl(stream.url);
-    final headers = playbackHeaders(stream);
-    final resumeAt = _hasPlayedOnce && _position > Duration.zero
-        ? _position
-        : _attemptStartAt;
-    final at = resumeAt > Duration.zero ? resumeAt : null;
-
-    _trace?.warn('engine-error', 'direct attempt=$_attemptIndex; retrying proxy');
-    if (await _tryProxyFallback(url, headers, at, token)) return;
-    if (_disposed || !mounted || token != _openToken) return;
-
-    _recordProviderHealth(
-      success: false,
-      reason: _lastEngineError.isEmpty
-          ? 'playback error'
-          : 'playback error: $_lastEngineError',
-    );
-    _failoverNext();
   }
 
   /// Arms the backstop for a source that opens but never draws.
@@ -1259,15 +1383,175 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       remaining.isNegative ? Duration.zero : remaining,
       () {
         if (_disposed || !mounted || token != _openToken) return;
-        if (_attemptHasVideoTrack || _isSettlingTrackChange) return;
+        // A video track is not enough to stand down: a segment FFmpeg read
+        // as a still image has one and sits at 0:00 forever. Only a clock
+        // that moved proves playback.
+        if (_startupClock.isMoving || _isSettlingTrackChange) return;
+        // The viewer paused before the first second played; that is not a
+        // dead source. Give them a fresh leash from now.
+        if (!_state.isPlaying && _hasViewerPausedDuringStartup) {
+          _attemptOpenedAt = DateTime.now();
+          _armStartupWatchdog(token);
+          return;
+        }
         _trace?.warn(
           'no-picture',
           'watchdog-${wait.inSeconds}s attempt=$_attemptIndex '
+              'video-track=$_attemptHasVideoTrack '
               'proxy-tried=$_attemptTriedProxy direct-tried=$_attemptTriedDirect',
         );
         unawaited(_recoverFromSilentOpen(token));
       },
     );
+  }
+
+  /// Catches a seek the source cannot do.
+  ///
+  /// The FFmpeg inside libmpv (n6.0) cannot seek in fragmented-MP4 HLS such
+  /// as JC2's Nebula and Light: after the jump it feeds the decoder misaligned
+  /// data ("Invalid NAL unit size"), the core goes idle and the clock never
+  /// leaves the target - measured 2026-12-03 with this build's libmpv, while
+  /// MPEG-TS sources (Polaris) seek fine. A resume start is the same jump, so
+  /// "exit, then play again" landed here too. Playing on, buffering or paused,
+  /// the source is left alone; otherwise the next source opens at the same
+  /// spot (and, with none left, the other engine takes over).
+  void _armSeekStallCheck(Duration target) {
+    _seekStallTimer?.cancel();
+    final token = _openToken;
+    final signaturesAtJump = _brokenSeekSignatures;
+    _seekStallTimer = Timer(const Duration(seconds: 10), () {
+      if (_disposed || !mounted || token != _openToken) return;
+      if (_isSettlingTrackChange || _isBuffering) return;
+      if (!_state.isPlaying) return;
+      if (_position > target + const Duration(seconds: 1)) return;
+      // Only the broken fMP4 seek's own fingerprint counts. A source that is
+      // merely slow to start at a resume point (a paced CDN can take more
+      // than ten seconds) used to be failed here too, and the next source,
+      // opened at the same point, got the same ten seconds - so a resume ran
+      // through every source and ended in the other engine. Slow starts are
+      // the startup watchdog's to judge.
+      if (_brokenSeekSignatures == signaturesAtJump) return;
+      _trace?.warn(
+        'seek-stall',
+        'attempt=$_attemptIndex at=${target.inSeconds}s; next source',
+      );
+      _recordProviderHealth(
+        success: false,
+        reason: 'could not seek to ${target.inSeconds}s',
+      );
+      _failoverNext();
+    });
+  }
+
+  /// Set when the viewer pauses before the startup clock has moved, so the
+  /// watchdog can tell a held start from a stuck one.
+  bool _hasViewerPausedDuringStartup = false;
+
+  /// The source is really playing: stand the startup watchdog down and score
+  /// the provider on time to moving picture, the number a viewer feels.
+  void _onStartupClockMoving() {
+    _startupWatchdog?.cancel();
+    _startupWatchdog = null;
+    _hasViewerPausedDuringStartup = false;
+    final openedAt = _attemptOpenedAt;
+    final elapsed = openedAt == null
+        ? null
+        : DateTime.now().difference(openedAt);
+    _trace?.lap(
+      'clock-moving',
+      'attempt=$_attemptIndex since-open=${elapsed?.inMilliseconds}ms',
+    );
+    _recordProviderHealth(success: true, responseTime: elapsed);
+    unawaited(_reportDecoderAndMatchFrameRate(_openToken));
+  }
+
+  /// The display mode the television was in before playback switched it, to
+  /// put back when the player closes. Null when nothing was switched.
+  DisplayMode? _modeBeforeMatch;
+
+  /// Writes which decoder is really in use to the log - the one fact that
+  /// tells a smooth TV box from one quietly decoding in software - and, on a
+  /// television, switches the panel to the video's frame rate.
+  Future<void> _reportDecoderAndMatchFrameRate(int token) async {
+    final native = _native;
+    if (native == null) return;
+    Future<String> read(String key) async {
+      try {
+        return await native.getProperty(key, waitForInitialization: false);
+      } catch (_) {
+        return '';
+      }
+    }
+
+    final hwdec = await read('hwdec-current');
+    final codec = await read('video-codec');
+    final fpsText = await read('container-fps');
+    if (_disposed || !mounted || token != _openToken) return;
+    _trace?.lap(
+      'decoder',
+      'hwdec=${hwdec.isEmpty ? 'no (software)' : hwdec} codec=$codec '
+          'fps=$fpsText',
+    );
+    if (!_isTv || !Platform.isAndroid) return;
+    final fps = double.tryParse(fpsText);
+    if (fps == null) return;
+    try {
+      final active = await FlutterDisplayMode.active;
+      final supported = await FlutterDisplayMode.supported;
+      DisplayModeOption option(DisplayMode m) => DisplayModeOption(
+        id: m.id,
+        width: m.width,
+        height: m.height,
+        refreshRate: m.refreshRate,
+      );
+      final pick = pickDisplayModeFor(
+        fps: fps,
+        current: option(active),
+        modes: [for (final m in supported) option(m)],
+      );
+      if (pick == null || _disposed || token != _openToken) return;
+      final target = supported.firstWhere((m) => m.id == pick.id);
+      _modeBeforeMatch ??= active;
+      await FlutterDisplayMode.setPreferredMode(target);
+      _trace?.lap(
+        'display-mode',
+        '${active.refreshRate.toStringAsFixed(2)}Hz -> '
+            '${target.refreshRate.toStringAsFixed(2)}Hz for ${fps}fps',
+      );
+    } catch (e) {
+      _trace?.warn('display-mode', 'not switched: ${e.runtimeType}');
+    }
+  }
+
+  /// An HLS source whose video decodes as a still-image codec is a stream
+  /// whose segments carry a fake image header (PNG in front of MPEG-TS). The
+  /// direct open can never play it; the proxy strips the header. Reopen
+  /// through it now rather than after the watchdog's full wait.
+  Future<void> _checkForImageDisguise(int token) async {
+    if (_attemptTriedProxy) return;
+    final platform = _native;
+    if (platform == null) return;
+    final streams = _resolved?.streams ?? _candidates;
+    if (_attemptIndex < 0 || _attemptIndex >= streams.length) return;
+    final uri = Uri.tryParse(AppUtils.normalizeUrl(streams[_attemptIndex].url));
+    if (uri == null || !looksLikeHls(uri)) return;
+    String? codec;
+    try {
+      codec = await platform.getProperty(
+        'video-format',
+        waitForInitialization: false,
+      );
+    } catch (_) {
+      return;
+    }
+    if (_disposed || !mounted || token != _openToken) return;
+    if (!isImageCodec(codec)) return;
+    _trace?.warn(
+      'image-disguise',
+      'attempt=$_attemptIndex codec=$codec; reopening through proxy',
+    );
+    _errorRecoveryTimer?.cancel();
+    unawaited(_retryProxyAfterBadFormat(token));
   }
 
   void _rememberMpvLine(String line) {
@@ -1286,8 +1570,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   /// the engine's own last messages and what the proxy did for this source -
   /// go into `/logs` before anything is retried.
   Future<void> _describeSilentOpen() async {
-    if (_player.platform is! NativePlayer) return;
-    final native = _player.platform as NativePlayer;
+    final native = _native;
+    if (native == null) return;
     const keys = <String>[
       'idle-active',
       'core-idle',
@@ -1483,16 +1767,35 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       }
       _trace?.lap('resume');
 
+      // The details screen starts resolving links as soon as it opens, and
+      // Play is often pressed before that lookup has finished. Wait on it
+      // rather than starting a second, identical one from scratch.
+      final handedIn = _currentVideoUrl == widget.videoUrl
+          ? widget.preloadedStreams
+          : null;
+      List<StreamResult>? warm;
+      if (handedIn == null) {
+        final wasInFlight = StreamPrewarmer.instance.isInFlight(
+          _currentVideoUrl,
+        );
+        warm = (await StreamPrewarmer.instance.awaitPrewarmed(
+          _currentVideoUrl,
+        ))?.streams;
+        if (_disposed) return;
+        _trace?.lap(
+          'prewarm',
+          warm == null
+              ? 'miss in-flight=$wasInFlight '
+                    'key=${StreamPrewarmer.fingerprint(_currentVideoUrl)}'
+              : 'hit streams=${warm.length} waited=$wasInFlight',
+        );
+      }
+
       final resolved = await resolvePlayback(
         read: _read,
         item: _item,
         videoUrl: _currentVideoUrl,
-        preloadedStreams: _currentVideoUrl == widget.videoUrl
-            ? (widget.preloadedStreams ??
-                  StreamPrewarmer.instance
-                      .getPrewarmed(_currentVideoUrl)
-                      ?.streams)
-            : StreamPrewarmer.instance.getPrewarmed(_currentVideoUrl)?.streams,
+        preloadedStreams: handedIn ?? warm,
         // A tapped row opens at once - its check runs behind the open and only
         // steers failover. An auto-picked list is speed-raced instead, so a
         // slow first mirror does not hold the screen.
@@ -1641,6 +1944,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     final streams = _resolved?.streams ?? _candidates;
     if (streams.isEmpty) return;
     if (index < 0 || index >= streams.length) {
+      if (_maybeHandOffToOtherEngine()) return;
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -1705,7 +2009,9 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _attemptStartAt = at ?? Duration.zero;
     _hasAppliedResumeSeek = false;
     _attemptHasVideoTrack = false;
-    _attemptSawVideoParamsReset = false;
+    _startupClock.reset();
+    _hasViewerPausedDuringStartup = false;
+    _attemptSawVideoParamsReset = !_state.hasVideo;
     _attemptTriedProxy = false;
     _attemptTriedDirect = true;
     _unrecognizedFormatErrors = 0;
@@ -1720,19 +2026,36 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _autoSubtitlesFetched = false;
     _loadSourceSubtitles(stream, headers, at ?? Duration.zero);
 
+    // HLS goes through the local proxy first while its parallel prefetcher
+    // is on. Several CDNs (JC2's Nebula among them, measured 2026-12-02) pace
+    // every connection to about real time after a short burst; FFmpeg's HLS
+    // reader fetches one segment at a time, so a direct open can never get
+    // ahead of playback however large mpv's cache is. Eight parallel fetches
+    // of the same segments ran about six times faster. Direct stays the
+    // fallback: the silent-open and bad-format recovery try it next.
+    final openUri = Uri.tryParse(url);
+    if (!isTorrentSource(stream) &&
+        openUri != null &&
+        looksLikeHls(openUri) &&
+        SegmentPrefetchManager.instance.enabled) {
+      _attemptTriedDirect = false;
+      _trace?.lap('open-proxy-first', 'attempt=$index');
+      if (await _tryProxyFallback(url, headers, at, token)) return;
+      if (_disposed || !mounted || token != _openToken) return;
+      _attemptTriedDirect = true;
+    }
+
     try {
-      // Open the provider URL on mpv first. playbackHeaders() always supplies a
-      // User-Agent, so treating any non-empty header map as a reason to use
-      // the local proxy routed every normal HTTP stream through an extra hop.
-      // The proxy remains the one-shot fallback for streams that need playlist
-      // rewriting, header repair, or disguised-segment relabelling.
+      // Open the provider URL on mpv directly. playbackHeaders() always
+      // supplies a User-Agent, so treating any non-empty header map as a
+      // reason to use the local proxy routed every normal HTTP stream through
+      // an extra hop. The proxy remains the fallback for other streams that
+      // need playlist rewriting, header repair, or disguised-segment
+      // relabelling.
       await _applyRequestHeaders(headers);
 
       _attemptOpenedAt = DateTime.now();
-      await _player.open(
-        Media(url, httpHeaders: headers, start: at),
-        play: true,
-      );
+      await _backend.open(url, headers: headers, start: at ?? Duration.zero);
       if (_disposed || !mounted || token != _openToken) return;
       _armStartupWatchdog(token);
       _markPlayingIfStarted();
@@ -1750,8 +2073,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   /// startup and the Referer has its own property, so neither goes in the
   /// free-form field list.
   Future<void> _applyRequestHeaders(Map<String, String> headers) async {
-    final native = _player.platform;
-    if (native is! NativePlayer) return;
+    final native = _native;
+    if (native == null) return;
     await native.setProperty(
       'referer',
       headers['Referer'] ?? headers['referer'] ?? '',
@@ -1766,7 +2089,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
 
   void _markPlayingIfStarted() {
     setState(() {
-      if (_player.state.playing) {
+      if (_state.isPlaying) {
         _isLoading = false;
         _isSwitching = false;
         _hasPlayedOnce = true;
@@ -1799,18 +2122,17 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
         url,
         headers: headers,
       );
-      if (_player.platform is NativePlayer) {
-        final native = _player.platform as NativePlayer;
+      final native = _native;
+      if (native != null) {
         await native.setProperty('referer', '');
         await native.setProperty('http-header-fields', 'X-Local-Proxy: 1');
       }
       _attemptOpenedAt = DateTime.now();
       _attemptHasVideoTrack = false;
-      _attemptSawVideoParamsReset = false;
-      await _player.open(
-        Media(proxyUrl, httpHeaders: headers, start: at),
-        play: true,
-      );
+      _startupClock.reset();
+      _hasViewerPausedDuringStartup = false;
+      _attemptSawVideoParamsReset = !_state.hasVideo;
+      await _backend.open(proxyUrl, headers: headers, start: at ?? Duration.zero);
       if (_disposed || !mounted || token != _openToken) return true;
       _trace?.lap('proxy-retry', 'reopened attempt=$_attemptIndex');
       _armStartupWatchdog(token);
@@ -1850,11 +2172,10 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       await _applyRequestHeaders(headers);
       _attemptOpenedAt = DateTime.now();
       _attemptHasVideoTrack = false;
-      _attemptSawVideoParamsReset = false;
-      await _player.open(
-        Media(url, httpHeaders: headers, start: at),
-        play: true,
-      );
+      _startupClock.reset();
+      _hasViewerPausedDuringStartup = false;
+      _attemptSawVideoParamsReset = !_state.hasVideo;
+      await _backend.open(url, headers: headers, start: at ?? Duration.zero);
       if (_disposed || !mounted || token != _openToken) return true;
       _trace?.lap('direct-retry', 'reopened attempt=$_attemptIndex');
       _armStartupWatchdog(token);
@@ -1867,6 +2188,234 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     }
   }
 
+  /// Whether this engine should give up and hand the stream to the other one.
+  ///
+  /// Called only when this engine has nothing left: every source failed, or
+  /// the list ran out. One automatic hop per playback - a hand-off screen
+  /// never hands back - keeps two engines that both cannot play a stream from
+  /// bouncing the viewer forever.
+  bool _maybeHandOffToOtherEngine() {
+    if (_disposed) return false;
+    final settings =
+        _read(playerSettingsProvider).asData?.value ?? const PlayerSettings();
+    if (!shouldHandOffToOtherEngine(
+      settingEnabled: settings.autoEngineFailover,
+      alreadyHandedOff: _handedOffEngine || widget.isEngineHandoff,
+      platformSupported: engineFailoverPlatformSupported(defaultTargetPlatform),
+    )) {
+      return false;
+    }
+    final target = _backend.engine.other;
+    _trace?.warn('engine-handoff', 'to ${target.label}');
+    unawaited(_switchEngine(target, fromFailover: true));
+    return true;
+  }
+
+  /// The failed frame's "try the other engine" button. User-driven, so it
+  /// overrides the one-hop rule; the swap still counts as the hop, so the
+  /// new engine cannot bounce straight back on its own.
+  void _switchEngineManually() {
+    if (_disposed) return;
+    final target = _backend.engine.other;
+    _trace?.warn('engine-handoff', 'manual to ${target.label}');
+    unawaited(_switchEngine(target));
+  }
+
+  /// Replaces the engine under the same screen and resumes where playback
+  /// was. Nothing above the backend is rebuilt: controls, sheets, subtitles,
+  /// next-episode and resume state all carry over.
+  ///
+  /// A failover hand-off starts the other engine on the first source (this
+  /// engine has failed them all); a manual switch keeps the current one.
+  Future<void> _switchEngine(
+    PlaybackEngine target, {
+    bool fromFailover = false,
+  }) async {
+    if (_disposed || _backend.engine == target) return;
+    if (target == PlaybackEngine.vlc &&
+        !engineFailoverPlatformSupported(defaultTargetPlatform)) {
+      return;
+    }
+    _handedOffEngine = true;
+    final resumeAt = _position;
+    final old = _backend;
+    final volume = old.snapshot.value.volume;
+    final rate = old.snapshot.value.rate;
+
+    // Nothing from the outgoing engine may act on the incoming one.
+    _openToken++;
+    _errorRecoveryTimer?.cancel();
+    _trackSwitchWatchdog?.cancel();
+    _startupWatchdog?.cancel();
+    _startupWatchdog = null;
+    _seekStallTimer?.cancel();
+    _midstreamStallWatchdog?.cancel();
+    _unlistenPlayerStreams();
+
+    final next = _createBackend(target);
+    setState(() {
+      _backend = next;
+      _firstFrameShown = false;
+      _isSwitching = _hasPlayedOnce;
+      _isLoading = !_hasPlayedOnce;
+      _error = '';
+    });
+    _listenPlayerStreams();
+    // The outgoing surface leaves the tree with this frame; free its engine
+    // after that, never under a widget still drawing it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(old.dispose());
+    });
+
+    unawaited(next.setVolume(volume));
+    if (rate != 1.0) unawaited(next.setRate(rate));
+    await _mpvConfig;
+    if (_disposed || !mounted || !identical(_backend, next)) return;
+    final index = handoffStartIndex(
+      fromFailover: fromFailover,
+      attemptIndex: _attemptIndex,
+      sourceCount: (_resolved?.streams ?? _candidates).length,
+    );
+    _trace?.lap(
+      'engine-ready',
+      '${target.label} attempt=$index at=${resumeAt.inSeconds}s',
+    );
+    await _openCandidate(index, startAt: resumeAt);
+  }
+
+  /// Builds the engine for [engine]. libVLC is only built where the plugin
+  /// ships (Windows, Android); anywhere else media_kit plays.
+  PlaybackBackend _createBackend(PlaybackEngine engine) {
+    if (engine == PlaybackEngine.vlc &&
+        engineFailoverPlatformSupported(defaultTargetPlatform)) {
+      final settings =
+          _read(playerSettingsProvider).asData?.value ??
+          _settings ??
+          const PlayerSettings();
+      final rendition = _rendition ??= RenditionGovernor(
+        deviceCap: adaptiveMaxHeightFor(
+          // Unresolved is not "capable": the conservative answer is right
+          // when nothing is known.
+          tier:
+              _read(deviceProfileProvider).asData?.value.tier ??
+              DeviceTier.standard,
+          panelHeightPx: _panelHeightPx(),
+          hardwareDecode: hardwareDecodeAvailable(
+            platform: defaultTargetPlatform,
+            preference: settings.hardwareDecoding,
+          ),
+        ),
+      );
+      _videoController = null;
+      _mpvConfig = Future<void>.value();
+      _trace?.lap('engine', 'vlc ceiling=${rendition.cap}p');
+      return createVlcBackend(
+        settings: settings,
+        adaptiveMaxHeight: rendition.cap,
+        bufferMb: _bufferPlan().megabytes,
+        isLive: (_) => isLiveSource(_item, _currentVideoUrl),
+        currentMaxHeight: () => rendition.cap,
+      );
+    }
+    final player = Player(
+      configuration: PlayerConfiguration(
+        title: 'Aether',
+        bufferSize: _bufferPlan().megabytes * 1024 * 1024,
+        // `info`, not `error`: a source that opens and then draws nothing
+        // usually has no error to report, only messages about what it was
+        // waiting on. They are kept in [_mpvLogTail] and surfaced in-app when
+        // the startup watchdog fires.
+        logLevel: MPVLogLevel.info,
+      ),
+    );
+    final video = VideoController(
+      player,
+      configuration: VideoControllerConfiguration(
+        enableHardwareAcceleration: _settings?.hardwareDecoding ?? true,
+        // auto-safe on Android resolves to mediacodec-copy, the hardware
+        // decoder that works with media_kit's GL texture (see mpv_tuning).
+        hwdec: Platform.isWindows
+            ? 'auto-copy'
+            : (Platform.isAndroid ? 'auto-safe' : 'auto'),
+      ),
+    );
+    _videoController = video;
+    unawaited(
+      video.waitUntilFirstFrameRendered.then((_) {
+        if (_disposed || !mounted || !identical(_videoController, video)) {
+          return;
+        }
+        setState(() => _firstFrameShown = true);
+      }),
+    );
+    _mpvConfig = _applyMpvOptimizations(player);
+    return MediaKitBackend(player);
+  }
+
+  /// The shortest side of the screen in physical pixels, or 0 on a desktop,
+  /// where the window is resized mid-playback and its size caps nothing.
+  int _panelHeightPx() {
+    if (_read(deviceProfileProvider).asData?.value.isDesktopOS ?? false) {
+      return 0;
+    }
+    final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+    return view?.physicalSize.shortestSide.round() ?? 0;
+  }
+
+  /// Samples libVLC's decoder counters while it plays, so [_rendition] can
+  /// tell a decoder that cannot keep up (lower the ceiling) from a network
+  /// that cannot (leave it).
+  void _startDecoderHealth() {
+    _decoderHealthTimer?.cancel();
+    _decoderHealthTimer = null;
+    _decoderBaseline = null;
+    final b = _backend;
+    if (b is! VlcBackend) return;
+    _decoderHealthTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => unawaited(_sampleDecoderHealth(b)),
+    );
+  }
+
+  Future<void> _sampleDecoderHealth(VlcBackend b) async {
+    if (_disposed || !identical(_backend, b)) return;
+    if (!_startupClock.isMoving || _isBuffering || !_state.isPlaying) {
+      _decoderBaseline = null;
+      return;
+    }
+    final counters = await b.pictureCounters();
+    if (_disposed || !identical(_backend, b) || counters == null) return;
+    final now = DateTime.now();
+    final base = _decoderBaseline;
+    final startedAt = _decoderWindowStart;
+    if (base == null || startedAt == null) {
+      _decoderBaseline = (displayed: counters.displayed, lost: counters.lost);
+      _decoderWindowStart = now;
+      return;
+    }
+    final measured = now.difference(startedAt);
+    if (measured < kVideoHealthWindow) return;
+    _decoderBaseline = null;
+    final health = videoHealthFor(
+      statsAvailable: counters.available,
+      hasVideoTrack: _state.hasVideo,
+      measuredFor: measured,
+      displayed: counters.displayed - base.displayed,
+      lost: counters.lost - base.lost,
+    );
+    final ceiling = _rendition?.onWindow(
+      health,
+      windowStartedAt: startedAt,
+      at: now,
+    );
+    if (ceiling == null) return;
+    _trace?.warn(
+      'rendition',
+      'decoder behind (${health.name}); ceiling ${ceiling}p, reopening',
+    );
+    unawaited(_openCandidate(_attemptIndex, startAt: _position));
+  }
+
   void _failoverNext() {
     final streams = _resolved?.streams ?? _candidates;
     if (_attemptIndex + 1 < streams.length) {
@@ -1877,6 +2426,13 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       _openCandidate(_attemptIndex + 1, startAt: _position);
     } else {
       _trace?.warn('gave-up', 'no source left');
+      // This engine is out of road. Before raising the failed frame, offer
+      // the stream to the other engine once - it may simply play what this
+      // one could not.
+      if (_maybeHandOffToOtherEngine()) return;
+      // Every cached link failed in both engines: a retry must resolve fresh
+      // ones rather than reopen the same dead list.
+      StreamPrewarmer.instance.invalidate(_currentVideoUrl);
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -1937,8 +2493,114 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _hideControlsTimer = Timer(const Duration(seconds: 4), () {
       if (mounted && _playing) {
         setState(() => _controlsVisible = false);
+        _reclaimRemoteFocus();
       }
     });
+  }
+
+  /// On a television, focus left on a control that has just faded out would
+  /// keep the D-pad walking around invisible buttons; it goes back to the
+  /// player, where Left/Right seek and OK or Up brings the controls back.
+  void _reclaimRemoteFocus() {
+    if (_isTv && !_focusNode.hasPrimaryFocus) _focusNode.requestFocus();
+  }
+
+  /// A remote's play/pause, transport and episode keys, and the D-pad, on a
+  /// television. Returns null for a key it leaves to the rest of the handler.
+  ///
+  /// The shape follows the VLC controls, which were tuned on a remote: with
+  /// nothing focused the arrows are transport (Left/Right seek, Up/Down and
+  /// OK bring up the controls), and once a control has focus they are left
+  /// to focus traversal, so every button in the player can be reached.
+  KeyEventResult? _handleRemoteKey(FocusNode node, LogicalKeyboardKey key) {
+    // Media keys mean the same thing everywhere, focused control or not.
+    if (key == LogicalKeyboardKey.mediaPlayPause) {
+      _togglePlayPause();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.mediaPlay) {
+      if (!_playing) unawaited(_backend.play());
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.mediaPause) {
+      if (_playing) unawaited(_backend.pause());
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.mediaFastForward ||
+        key == LogicalKeyboardKey.gameButtonRight1) {
+      _seekRelative(_seekStep, reveal: !_isTv);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.mediaRewind ||
+        key == LogicalKeyboardKey.gameButtonLeft1) {
+      _seekRelative(-_seekStep, reveal: !_isTv);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.mediaTrackNext ||
+        key == LogicalKeyboardKey.channelUp) {
+      if (_hasNextEpisode) unawaited(_advance());
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.mediaTrackPrevious ||
+        key == LogicalKeyboardKey.channelDown) {
+      final prev = _previousEpisode;
+      if (prev != null) {
+        rollForwardHistory(read: _read, item: _item, next: prev);
+        unawaited(_startEpisode(prev));
+      }
+      return KeyEventResult.handled;
+    }
+    if (!_isTv) return null;
+
+    final isOk =
+        key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.gameButtonA;
+    final direction = switch (key) {
+      LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
+      LogicalKeyboardKey.arrowRight => TraversalDirection.right,
+      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+      _ => null,
+    };
+    if (!isOk && direction == null) return null;
+
+    // A control has focus: OK presses it and the arrows move between
+    // controls. Only keep the controls from fading while the viewer is busy.
+    if (!node.hasPrimaryFocus) {
+      _startControlsTimer();
+      return KeyEventResult.ignored;
+    }
+
+    if (!_controlsVisible) {
+      if (direction == TraversalDirection.left) {
+        _seekRelative(-_seekStep, reveal: false);
+        return KeyEventResult.handled;
+      }
+      if (direction == TraversalDirection.right) {
+        _seekRelative(_seekStep, reveal: false);
+        return KeyEventResult.handled;
+      }
+      // Up, Down or OK: bring the controls up with a control focused, so the
+      // very next press already moves through them.
+      _onUserActivity();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_disposed || !mounted) return;
+        if (_focusNode.hasPrimaryFocus) _focusNode.nextFocus();
+      });
+      return KeyEventResult.handled;
+    }
+
+    // Controls up but nothing focused yet: OK is play/pause (as on most TV
+    // players), an arrow steps into the controls.
+    _startControlsTimer();
+    if (isOk) {
+      _togglePlayPause();
+      return KeyEventResult.handled;
+    }
+    if (!_focusNode.focusInDirection(direction!)) _focusNode.nextFocus();
+    return KeyEventResult.handled;
   }
 
   void _toggleControlsVisibility() {
@@ -1947,6 +2609,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       _startControlsTimer();
     } else {
       _hideControlsTimer?.cancel();
+      _reclaimRemoteFocus();
     }
   }
 
@@ -1960,11 +2623,21 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
 
   void _togglePlayPause() {
     _onUserActivity();
-    _player.playOrPause();
+    if (_state.isPlaying && !_startupClock.isMoving) {
+      _hasViewerPausedDuringStartup = true;
+    }
+    _backend.togglePlay();
   }
 
-  void _seekRelative(int seconds) {
-    _onUserActivity();
+  /// Seeks by [seconds]. [reveal] brings up the controls, as a click or a
+  /// keyboard shortcut should; a remote's transport press must not, or the
+  /// next arrow is spent moving focus around the controls instead of seeking.
+  void _seekRelative(int seconds, {bool reveal = true}) {
+    if (reveal) {
+      _onUserActivity();
+    } else {
+      _showToast(seconds > 0 ? '+${seconds}s' : '${seconds}s');
+    }
     try {
       HapticFeedback.lightImpact();
     } catch (_) {}
@@ -1972,7 +2645,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     final clamped = newPos < Duration.zero
         ? Duration.zero
         : (newPos > _duration ? _duration : newPos);
-    _player.seek(clamped);
+    _backend.seekTo(clamped);
   }
 
   Future<void> _toggleFullscreen() async {
@@ -2005,7 +2678,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     if (kIsWeb) return;
     if (Platform.isAndroid || Platform.isIOS) {
       final platformService = PlayerPlatformService();
-      await platformService.enterPip(_player.state.playing);
+      await platformService.enterPip(_state.isPlaying);
       return;
     }
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
@@ -2183,7 +2856,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       }
       if (activeId == _subtitleOffAsked) return;
       _subtitleOffAsked = activeId;
-      unawaited(_player.setSubtitleTrack(SubtitleTrack.no()));
+      unawaited(_backend.setSubtitleTrack(null));
       return;
     }
     if (_viewerChoseSubtitle || !_subtitlesOffPending) return;
@@ -2194,7 +2867,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     }
     if (activeId == _subtitleOffAsked) return;
     _subtitleOffAsked = activeId;
-    unawaited(_player.setSubtitleTrack(SubtitleTrack.no()));
+    unawaited(_backend.setSubtitleTrack(null));
   }
 
   /// A file went on: mpv's own subtitle goes off now, so only one is on
@@ -2202,8 +2875,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   void _onSideCars() {
     if (_disposed) return;
     if (_sideCars.active == null) return;
-    if (_player.state.track.subtitle.id == 'no') return;
-    unawaited(_player.setSubtitleTrack(SubtitleTrack.no()));
+    if (_state.activeSubtitleId == null) return;
+    unawaited(_backend.setSubtitleTrack(null));
   }
 
   /// A file arrived in a format Aether does not read. mpv can be handed
@@ -2229,11 +2902,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   Future<void> _showAudioTrackDialog() async {
     _onUserActivity();
     final l10n = AppLocalizations.of(context);
-    final audioTracks = [
-      for (final track in _player.state.tracks.audio)
-        if (track.id != 'no' && track.id != 'auto') track,
-    ];
-    final current = _player.state.track.audio;
+    final audioTracks = _state.audioTracks;
+    final currentId = _state.activeAudioId;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -2274,14 +2944,14 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                                   track.language ??
                                   l10n?.playerTrackNumber(index + 1) ??
                                   'Track ${index + 1}',
-                              selected: track.id == current.id,
-                              autofocus: track.id == current.id,
+                              selected: track.id == currentId,
+                              autofocus: track.id == currentId,
                               onTap: () {
                                 Navigator.of(sheetContext).maybePop();
                                 _viewerChoseAudio = true;
-                                if (track.id != current.id) {
+                                if (track.id != currentId) {
                                   _holdThroughTrackChange();
-                                  unawaited(_player.setAudioTrack(track));
+                                  unawaited(_backend.setAudioTrack(track.id));
                                 }
                               },
                             ),
@@ -2321,39 +2991,61 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
         onEmbedded: _selectEmbeddedSubtitle,
         onSideCar: (file) => unawaited(_sideCars.select(file, from: _position)),
         onDelay: _setSubtitleDelay,
-        onLoadFile: () => unawaited(_loadSubtitleFile()),
+        onLoadFile: _isTv ? null : () => unawaited(_loadSubtitleFile()),
         onSearch: () => unawaited(_openSubtitleSearch()),
+        autoTranslate: _autoTranslate,
+        onAutoTranslate: () {
+          Navigator.of(context).pop();
+          unawaited(_openAutoTranslate());
+        },
       ),
     );
+  }
+
+  /// Auto-translate's language list, over the player.
+  Future<void> _openAutoTranslate() {
+    _onUserActivity();
+    return showSubtitleTranslateSheet(
+      context: context,
+      autoTranslate: _autoTranslate,
+      isTv: _isTv,
+      embeddedOn:
+          _sideCars.active == null &&
+          !const {null, 'no', 'auto'}.contains(_activeEmbeddedSubtitle.value),
+      preferred: [
+        Localizations.localeOf(context).languageCode,
+        _read(subtitleLanguageProvider),
+      ],
+    );
+  }
+
+  /// Auto-translate took over drawing a track inside the video, or gave it
+  /// back to media_kit.
+  void _onAutoTranslate() {
+    final covers = _autoTranslate.coversEmbedded;
+    if (_disposed || !mounted || covers == _coversEmbedded) return;
+    setState(() => _coversEmbedded = covers);
   }
 
   void _turnSubtitlesOff() {
     _viewerChoseSubtitle = true;
     _subtitlesOffPending = true;
     unawaited(_sideCars.select(null));
-    unawaited(_player.setSubtitleTrack(SubtitleTrack.no()));
+    unawaited(_backend.setSubtitleTrack(null));
   }
 
-  void _selectEmbeddedSubtitle(SubtitleTrack track) {
+  void _selectEmbeddedSubtitle(BackendTrack track) {
     _viewerChoseSubtitle = true;
     _subtitlesOffPending = false;
     unawaited(_sideCars.select(null));
-    unawaited(_player.setSubtitleTrack(track));
+    unawaited(_backend.setSubtitleTrack(track.id));
   }
 
   /// Moves the lines against the picture, for both Aether's files and the
   /// tracks mpv draws.
   void _setSubtitleDelay(Duration delay) {
     _subtitlePlayback.setDelay(delay);
-    final platform = _player.platform;
-    if (platform is NativePlayer) {
-      unawaited(
-        platform.setProperty(
-          'sub-delay',
-          (delay.inMilliseconds / 1000).toStringAsFixed(3),
-        ),
-      );
-    }
+    unawaited(_backend.setSubtitleDelay(delay));
   }
 
   Future<void> _loadSubtitleFile() async {
@@ -2374,11 +3066,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   }) async {
     _viewerChoseSubtitle = true;
     _subtitlesOffPending = false;
-    try {
-      await _player.setSubtitleTrack(
-        SubtitleTrack.uri(file.toString(), title: label, language: language),
-      );
-    } catch (_) {}
+    await _backend.addSubtitle(file, title: label, language: language);
     final track = _sideCars.addViewerTrack(
       file,
       label: label,
@@ -2425,9 +3113,11 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     if (_manualQualitySelection != null && _manualQualitySelection != 'Auto') {
       return _manualQualitySelection!;
     }
-    final activeVideo = _currentVideoTrack.value;
-    if (activeVideo != null && activeVideo.h != null && activeVideo.h! > 0) {
-      final h = activeVideo.h!;
+    // libVLC picks the rendition itself and lists none, so its picture
+    // height is what is playing.
+    final h = _currentVideoTrack.value?.height ??
+        (_mpv == null ? _state.videoHeight : null);
+    if (h != null && h > 0) {
       if (h >= 1800) return '4K';
       if (h >= 1260) return '2K';
       if (h >= 900) return '1080p';
@@ -2445,7 +3135,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
 
   Future<void> _switchSource(int index) async {
     if (_disposed || !mounted) return;
-    if (index == _attemptIndex && _player.state.playing) return;
+    if (index == _attemptIndex && _state.isPlaying) return;
     await _openCandidate(index, startAt: _position);
   }
 
@@ -2586,8 +3276,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                                 title: 'Save & Export Video',
                               ),
                               () {
-                                final bufferMs = _player.state.buffer.inMilliseconds;
-                                final durationMs = _player.state.duration.inMilliseconds;
+                                final bufferMs = _state.bufferedPosition.inMilliseconds;
+                                final durationMs = _state.duration.inMilliseconds;
                                 final pct = durationMs > 0 ? (bufferMs / durationMs).clamp(0.0, 1.0) : 0.0;
                                 final isFull = pct >= 0.95;
                                 return PanelRow(
@@ -2610,8 +3300,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     AppLocalizations l10n,
     List<StreamResult> streams,
     int playingIndex,
-    List<VideoTrack> videoTracks,
-    VideoTrack? activeTrack,
+    List<BackendTrack> videoTracks,
+    BackendTrack? activeTrack,
   ) => [
                               // TAB 1: RESOLUTION / STREAM QUALITY
                               const PanelSubheader(title: 'Quality & Resolution'),
@@ -2630,7 +3320,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                                   setState(() {
                                     _manualQualitySelection = 'Auto';
                                   });
-                                  unawaited(_player.setVideoTrack(VideoTrack.auto()));
+                                  unawaited(_backend.setVideoTrack(null));
                                   Navigator.of(sheetContext).maybePop();
                                 },
                               ),
@@ -2639,12 +3329,12 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                               if (videoTracks.length > 1) ...[
                                 for (final track in videoTracks)
                                   PanelRow(
-                                    label: track.h != null
-                                        ? '${track.h}p ${track.h! >= 1080 ? 'Full HD' : (track.h! >= 720 ? 'HD' : 'SD')}'
+                                    label: track.height != null
+                                        ? '${track.height}p ${track.height! >= 1080 ? 'Full HD' : (track.height! >= 720 ? 'HD' : 'SD')}'
                                         : (track.title ?? 'Track ${track.id}'),
                                     detail: [
-                                      if (track.w != null && track.h != null)
-                                        '${track.w}x${track.h}',
+                                      if (track.width != null && track.height != null)
+                                        '${track.width}x${track.height}',
                                       if (track.bitrate != null && track.bitrate! > 0)
                                         '${(track.bitrate! / 1000000).toStringAsFixed(1)} Mbps',
                                       if (track.fps != null && track.fps! > 0)
@@ -2652,17 +3342,17 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                                       if (track.codec != null) track.codec!,
                                     ].join(' • '),
                                     badges: <String>[
-                                      if (track.h != null) '${track.h}p',
+                                      if (track.height != null) '${track.height}p',
                                     ],
                                     selected: activeTrack?.id == track.id,
                                     selectedLabel: 'Selected',
                                     onTap: () {
                                       setState(() {
-                                        _manualQualitySelection = track.h != null
-                                            ? '${track.h}p'
+                                        _manualQualitySelection = track.height != null
+                                            ? '${track.height}p'
                                             : track.id;
                                       });
-                                      unawaited(_player.setVideoTrack(track));
+                                      unawaited(_backend.setVideoTrack(track.id));
                                       Navigator.of(sheetContext).maybePop();
                                     },
                                   ),
@@ -2685,7 +3375,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                                     final badge = targetTier.$3;
 
                                     final matchingTrack = videoTracks.firstWhereOrNull(
-                                      (t) => t.h != null && tierForHeight(t.h!) == tier,
+                                      (t) => t.height != null && tierForHeight(t.height!) == tier,
                                     );
 
                                     final matchingCandidates = streams
@@ -2703,8 +3393,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                                     final isCurrentlyActive =
                                         _currentQualityLabel == badge ||
                                         (activeTrack != null &&
-                                            activeTrack.h != null &&
-                                            tierForHeight(activeTrack.h!) == tier);
+                                            activeTrack.height != null &&
+                                            tierForHeight(activeTrack.height!) == tier);
 
                                     if (!isAvailable) {
                                       return const SizedBox.shrink();
@@ -2730,7 +3420,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
 
                                         if (matchingTrack != null) {
                                           unawaited(
-                                            _player.setVideoTrack(matchingTrack),
+                                            _backend.setVideoTrack(matchingTrack.id),
                                           );
                                         } else if (matchingCandidates.isNotEmpty) {
                                           final bestIndex =
@@ -2780,7 +3470,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
 
   void _cleanupPlatformOnExit() {
     try {
-      _player.stop();
+      _backend.stop();
     } catch (_) {}
     if (!kIsWeb && Platform.isAndroid) {
       try {
@@ -2829,6 +3519,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   @override
   void dispose() {
     _disposed = true;
+    talker.info('[perf] mediakit · screen-dispose id=${identityHashCode(this)}');
     try {
       WidgetsBinding.instance.removeObserver(this);
     } catch (_) {}
@@ -2836,6 +3527,14 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _gestures.dispose();
     _sleepTimer?.cancel();
     _unlockButtonTimer?.cancel();
+    _seekStallTimer?.cancel();
+    // Put the television back in the mode it was in before playback.
+    final modeBefore = _modeBeforeMatch;
+    if (modeBefore != null) {
+      unawaited(
+        FlutterDisplayMode.setPreferredMode(modeBefore).catchError((Object _) {}),
+      );
+    }
     _errorRecoveryTimer?.cancel();
     _trackSwitchWatchdog?.cancel();
     _startupWatchdog?.cancel();
@@ -2869,6 +3568,10 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       }
     }
     try {
+      _autoTranslate.removeListener(_onAutoTranslate);
+      _autoTranslate.dispose();
+    } catch (_) {}
+    try {
       _sideCars.removeListener(_onSideCars);
       _sideCars.dispose();
     } catch (_) {}
@@ -2888,7 +3591,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       _currentVideoTrack.dispose();
     } catch (_) {}
     try {
-      _player.dispose();
+      _unlistenPlayerStreams();
+      unawaited(_backend.dispose());
     } catch (_) {}
     try {
       _focusNode.dispose();
@@ -2933,14 +3637,16 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     }
 
     final key = event.logicalKey;
+    final remote = _handleRemoteKey(node, key);
+    if (remote != null) return remote;
     // Desktop-only extras. On a television the arrow keys are the D-pad and
     // belong to focus traversal, so up/down never change volume there.
     if (!_isTv && !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
       if (key == LogicalKeyboardKey.arrowUp ||
           key == LogicalKeyboardKey.arrowDown) {
         final step = key == LogicalKeyboardKey.arrowUp ? 5 : -5;
-        final level = (_player.state.volume + step).clamp(0.0, 100.0);
-        unawaited(_player.setVolume(level));
+        final level = (_state.volume + step).clamp(0.0, 100.0);
+        unawaited(_backend.setVolume(level));
         _showToast('Volume ${level.round()}%');
         return KeyEventResult.handled;
       }
@@ -2959,7 +3665,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       // 0-9 jump to that tenth of the video, as on the web players.
       final digit = _digitOf(key);
       if (digit != null && _duration > Duration.zero) {
-        unawaited(_player.seek(_duration * (digit / 10)));
+        unawaited(_backend.seekTo(_duration * (digit / 10)));
         return KeyEventResult.handled;
       }
     }
@@ -3048,13 +3754,13 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   }
 
   void _toggleMute() {
-    final curVol = _player.state.volume;
+    final curVol = _state.volume;
     if (curVol > 0) {
       _savedVolume = curVol;
-      unawaited(_player.setVolume(0));
+      unawaited(_backend.setVolume(0));
       _showToast('Muted');
     } else {
-      unawaited(_player.setVolume(_savedVolume > 0 ? _savedVolume : 100));
+      unawaited(_backend.setVolume(_savedVolume > 0 ? _savedVolume : 100));
       _showToast('Unmuted');
     }
   }
@@ -3157,13 +3863,14 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                   // Video Surface (Direct3D 11 / MediaCodec GPU)
                   Center(
                     child: RepaintBoundary(
-                      child: Video(
-                        controller: _videoController,
+                      child: BackendVideoSurface(
+                        backend: _backend,
+                        videoController: _videoController,
                         fit: _fit,
-                        // media_kit's NoVideoControls is `const ... = null`
-                        // with no type, so it reads as dynamic and does not
-                        // assign to the builder type. Null is what it means.
-                        controls: null,
+                        // mpv's own lines wait for the first frame too, and
+                        // step aside while auto-translate draws them.
+                        engineSubtitlesVisible:
+                            _subtitlesMayShow && !_coversEmbedded,
                       ),
                     ),
                   ),
@@ -3177,17 +3884,31 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                         final settings =
                             ref.watch(playerSettingsProvider).asData?.value ??
                             const PlayerSettings();
+                        if (!_subtitlesMayShow) return const SizedBox.shrink();
+                        // Lifted over the bar while it is up, by the same
+                        // clearance every other overlay in the player uses.
+                        final bottomInset = _controlsVisible
+                            ? HotstarPlayerStyle.bottomChromeHeightFor(
+                                isTv: _isTv,
+                              )
+                            : 0.0;
+                        final mpv = _mpv;
+                        // mpv hands over the embedded lines' text; libVLC
+                        // draws them into the picture, untranslated.
+                        if (_coversEmbedded && mpv != null) {
+                          return TranslatedEmbeddedSubtitleView(
+                            player: mpv.player,
+                            autoTranslate: _autoTranslate,
+                            settings: settings,
+                            bottomInset: bottomInset,
+                          );
+                        }
                         return SideCarSubtitleView(
                           playback: _subtitlePlayback,
                           subtitles: _sideCars,
                           settings: settings,
-                          // Lifted over the bar while it is up, by the same
-                          // clearance every other overlay in the player uses.
-                          bottomInset: _controlsVisible
-                              ? HotstarPlayerStyle.bottomChromeHeightFor(
-                                  isTv: _isTv,
-                                )
-                              : 0,
+                          translation: _autoTranslate.translation,
+                          bottomInset: bottomInset,
                         );
                       },
                     ),
@@ -3279,6 +4000,16 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                           : null,
                       onBack: _exitPlayer,
                       onRetry: _startPlayback,
+                      onSwitchEngine:
+                          (_error.isNotEmpty &&
+                              !_isLoading &&
+                              engineFailoverPlatformSupported(
+                                defaultTargetPlatform,
+                              ))
+                          ? _switchEngineManually
+                          : null,
+                      switchEngineLabel:
+                          'Try the ${_backend.engine.other.label} engine',
                       stremioTheme: stremioTheme,
                       seamlessMode: seamlessMode,
                     ),
@@ -3346,7 +4077,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                         icon: Icons.fast_forward_rounded,
                         label: _skipLabel(_currentSkipSegment!),
                         onTap: () {
-                          _player.seek(
+                          _backend.seekTo(
                             Duration(
                               milliseconds:
                                   (_currentSkipSegment!.endTime * 1000).round(),
@@ -3392,7 +4123,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                       isTv: _isTv,
                       onStartOver: () {
                         _resumeHintPosition = null;
-                        unawaited(_player.seek(Duration.zero));
+                        unawaited(_backend.seekTo(Duration.zero));
                       },
                       onDismissed: () {
                         if (mounted) setState(() => _showResumeHint = false);
@@ -3558,7 +4289,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                 _isDragging = false;
                 _dragPosition = null;
               });
-              _player.seek(target);
+              _backend.seekTo(target);
             },
           ),
         ),
@@ -3870,6 +4601,6 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   void _setPlaybackSpeed(double speed) {
     if (speed == _playbackSpeed) return;
     setState(() => _playbackSpeed = speed);
-    unawaited(_player.setRate(speed));
+    unawaited(_backend.setRate(speed));
   }
 }
