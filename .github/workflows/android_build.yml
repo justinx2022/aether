@@ -83,17 +83,8 @@ jobs:
           storeFile=key.jks
           PROPERTIES
             chmod 600 android/key.properties android/app/key.jks
-          elif [ -f "android/app/aether-release.jks" ]; then
-            echo "Using permanent Aether release keystore"
-            cat > android/key.properties << PROPERTIES
-          storePassword=aether2026
-          keyPassword=aether2026
-          keyAlias=aether
-          storeFile=aether-release.jks
-          PROPERTIES
-            chmod 600 android/key.properties
           else
-            echo "::error::No release keystore: ANDROID_KEYSTORE_BASE64 is not set and no aether-release.jks is checked in."
+            echo "::error::No release keystore: ANDROID_KEYSTORE_BASE64 is not set. Set the four ANDROID_KEY* secrets."
             echo "::error::Refusing to publish a debug-signed build. Installed copies cannot update across signing keys."
             exit 1
           fi
