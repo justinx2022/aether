@@ -31,7 +31,7 @@ android {
     namespace "io.abner.flutter_js"
 
     kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_1_8.toString()
+        jvmTarget = JavaVersion.VERSION_11.toString()
     }
 
     externalNativeBuild {
