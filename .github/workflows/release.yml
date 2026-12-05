@@ -141,7 +141,9 @@ jobs:
           PROPERTIES
             chmod 600 android/key.properties
           else
-            echo "::warning::No keystore found. Gradle will debug-sign this build."
+            echo "::error::No release keystore: ANDROID_KEYSTORE_BASE64 is not set and no aether-release.jks is checked in."
+            echo "::error::Refusing to publish a debug-signed build. Installed copies cannot update across signing keys."
+            exit 1
           fi
 
       - name: Generate dart-defines file
@@ -168,9 +170,6 @@ jobs:
       - name: Build Universal APK
         run: flutter build apk --release --dart-define-from-file=dart-defines.json
 
-      - name: Build Debug APK
-        run: flutter build apk --debug --dart-define-from-file=dart-defines.json
-
       - name: Rename APKs
         run: |
           VERSION="${{ needs.version.outputs.version }}"
@@ -179,11 +178,6 @@ jobs:
           # Universal Release
           if [ -f "app-release.apk" ]; then
             mv "app-release.apk" "../../../../aether-android-universal-${VERSION}.apk"
-          fi
-          
-          # Universal Debug
-          if [ -f "app-debug.apk" ]; then
-            mv "app-debug.apk" "../../../../aether-android-debug-${VERSION}.apk"
           fi
           
           # Splits

@@ -93,7 +93,9 @@ jobs:
           PROPERTIES
             chmod 600 android/key.properties
           else
-            echo "::warning::No keystore found. Gradle will debug-sign this build."
+            echo "::error::No release keystore: ANDROID_KEYSTORE_BASE64 is not set and no aether-release.jks is checked in."
+            echo "::error::Refusing to publish a debug-signed build. Installed copies cannot update across signing keys."
+            exit 1
           fi
 
       - name: Build Split APKs
