@@ -1397,7 +1397,21 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
         // A video track is not enough to stand down: a segment FFmpeg read
         // as a still image has one and sits at 0:00 forever. Only a clock
         // that moved proves playback.
-        if (_startupClock.isMoving || _isSettlingTrackChange) return;
+        // A clock that is moving means playback is running. Any loading or
+        // switching veil left over from the open is stale, and it must not
+        // outlive the picture: an engine swap that starts playing without a
+        // fresh playing event used to leave "Switching to …" on screen over
+        // a video that was playing underneath it.
+        if (_startupClock.isMoving) {
+          if (mounted && (_isSwitching || _isLoading)) {
+            setState(() {
+              _isSwitching = false;
+              _isLoading = false;
+            });
+          }
+          return;
+        }
+        if (_isSettlingTrackChange) return;
         // The viewer paused before the first second played; that is not a
         // dead source. Give them a fresh leash from now.
         if (!_state.isPlaying && _hasViewerPausedDuringStartup) {
