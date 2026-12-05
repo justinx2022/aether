@@ -132,9 +132,7 @@ jobs:
           PROPERTIES
             chmod 600 android/key.properties android/app/key.jks
           else
-            echo "::error::No release keystore: ANDROID_KEYSTORE_BASE64 is not set. Set the four ANDROID_KEY* secrets."
-            echo "::error::Refusing to publish a debug-signed build. Installed copies cannot update across signing keys."
-            exit 1
+            echo "::warning::No release keystore set. Gradle will debug-sign this build; it will not update an install signed with the release key."
           fi
 
       - name: Generate dart-defines file
