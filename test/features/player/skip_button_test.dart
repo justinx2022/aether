@@ -31,6 +31,8 @@ import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:vlc_player/vlc_player.dart';
 
 import 'fake_vlc_engine.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// A 1080p television at the density Android TV reports, matching the shared
 /// screen harness.
@@ -159,6 +161,7 @@ Future<VlcPlayerController> _pumpControls(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        performanceModeProvider.overrideWith(AutoPerformanceMode.new),
         deviceProfileProvider.overrideWithValue(
           AsyncValue.data(DeviceProfile(isTv: isTv)),
         ),

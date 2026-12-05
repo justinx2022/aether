@@ -11,6 +11,8 @@ import 'package:aether/features/home/presentation/home_provider.dart';
 import 'package:aether/features/home/presentation/home_screen.dart';
 import 'package:aether/features/home/presentation/home_state.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// Enough rows to overflow the dialog so the list can actually fling.
 const int _providerCount = 40;
@@ -120,6 +122,7 @@ Future<ProviderContainer> _pumpHost(
       activeProviderProvider.overrideWith(_FakeActiveProvider.new),
       homeDataProvider.overrideWith(_FakeHomeData.new),
       extensionsControllerProvider.overrideWith(_FakeExtensionsController.new),
+      performanceModeProvider.overrideWith(AutoPerformanceMode.new),
       deviceProfileProvider.overrideWithValue(
         const AsyncValue.data(DeviceProfile()),
       ),

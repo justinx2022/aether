@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:aether/core/providers/device_info_provider.dart';
@@ -86,30 +87,66 @@ class ShellNavFrame extends StatelessWidget {
         color: Colors.transparent,
         child: SafeArea(
           bottom: false,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Content sits to the right of the collapsed rail; the rail
-              // opens over it, never pushing it.
-              Positioned.fill(
-                left: AppSidebar.collapsedWidth,
-                child: FocusTraversalGroup(
-                  policy: WidgetOrderTraversalPolicy(),
-                  child: child,
+          // One group for the rail and the content, so an arrow can move from
+          // the first card of a row onto the rail. In a group of its own the
+          // content could only move between its own cards.
+          child: FocusTraversalGroup(
+            policy: WidgetOrderTraversalPolicy(),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // Content sits to the right of the collapsed rail; the rail
+                // opens over it, never pushing it.
+                Positioned.fill(
+                  left: AppSidebar.collapsedWidth,
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final rail = ref.watch(sidebarFocusNodesProvider);
+                      return Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        // Left from content goes to the rail when nothing
+                        // lies to the left of the focused card: a row whose
+                        // card sits below the selected destination has no
+                        // rail item in its leftward direction.
+                        onKeyEvent: (node, event) {
+                          if (event is! KeyDownEvent &&
+                              event is! KeyRepeatEvent) {
+                            return KeyEventResult.ignored;
+                          }
+                          if (event.logicalKey !=
+                              LogicalKeyboardKey.arrowLeft) {
+                            return KeyEventResult.ignored;
+                          }
+                          final focused = FocusManager.instance.primaryFocus;
+                          if (focused != null &&
+                              focused.focusInDirection(
+                                TraversalDirection.left,
+                              )) {
+                            return KeyEventResult.handled;
+                          }
+                          rail[currentIndex.clamp(0, rail.length - 1)]
+                              .requestFocus();
+                          return KeyEventResult.handled;
+                        },
+                        child: child,
+                      );
+                    },
+                  ),
                 ),
-              ),
-              // The streaming layout's left rail. Left from the first card of
-              // a row lands here.
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                child: AppSidebar(
-                  currentIndex: currentIndex,
-                  onItemTapped: onTap,
+                // The streaming layout's left rail. Left from the first card of
+                // a row lands here.
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: AppSidebar(
+                    currentIndex: currentIndex,
+                    onItemTapped: onTap,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );

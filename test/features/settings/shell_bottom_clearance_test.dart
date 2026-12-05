@@ -32,6 +32,8 @@ import 'package:aether/features/settings/presentation/player_settings_screen.dar
 import 'package:aether/features/settings/presentation/settings_screen.dart';
 import 'package:aether/features/tracking/presentation/tracking_auth_provider.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// The bottom edge of the shell's bottom bar, expressed the way the shell
 /// expresses it: added to the media padding. The helper floors at 100, so
@@ -123,6 +125,7 @@ void main() {
           playerSettingsProvider.overrideWithBuild(
             (_, _) => const PlayerSettings(),
           ),
+          performanceModeProvider.overrideWith(AutoPerformanceMode.new),
           deviceProfileProvider.overrideWith(
             (ref) => const DeviceProfile(isDesktopOS: true),
           ),

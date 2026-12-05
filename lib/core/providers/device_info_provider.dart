@@ -118,7 +118,9 @@ Future<DeviceProfile> deviceProfile(Ref ref) async {
 /// cost of the reverse is the stutter and thermal behaviour this exists to avoid.
 DeviceTier _tierFromRam(int mb) {
   if (mb <= 0) return DeviceTier.standard; // unreported — do not guess
-  if (mb < 2048) return DeviceTier.low;
+  // 2 GB and below is low: a "2 GB" device reports a little under or just over
+  // 2048 MB, and the top tier does not fit in either.
+  if (mb <= 2048) return DeviceTier.low;
   if (mb >= 6144) return DeviceTier.high;
   return DeviceTier.standard;
 }

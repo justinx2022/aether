@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 import 'package:aether/core/providers/device_info_provider.dart';
 import 'package:aether/features/settings/presentation/player_settings_provider.dart';
 import 'package:aether/features/settings/presentation/player_settings_screen.dart';
@@ -53,6 +55,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          performanceModeProvider.overrideWith(AutoPerformanceMode.new),
           deviceProfileProvider.overrideWithValue(AsyncValue.data(profile)),
           playerSettingsProvider.overrideWithBuild((_, _) => settings),
         ],

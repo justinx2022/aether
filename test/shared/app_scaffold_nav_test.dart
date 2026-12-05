@@ -22,6 +22,8 @@ import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:aether/shared/widgets/app_scaffold.dart';
 import 'package:aether/shared/widgets/app_sidebar.dart';
 import 'package:aether/shared/widgets/custom_bottom_nav.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../support/auto_performance_mode.dart';
 
 /// A typical phone at devicePixelRatio 3: 390x844 dp.
 const Size _phonePortrait = Size(1170, 2532);
@@ -76,8 +78,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          profile ??
-              deviceProfileProvider.overrideWithValue(AsyncValue.data(device)),
+          performanceModeProvider.overrideWith(AutoPerformanceMode.new),
+          profile ?? deviceProfileProvider.overrideWithValue(AsyncValue.data(device)),
           generalSettingsProvider.overrideWithValue(const GeneralSettings()),
         ],
         child: MaterialApp.router(

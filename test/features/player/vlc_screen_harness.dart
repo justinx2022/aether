@@ -35,6 +35,8 @@ import 'package:aether/core/storage/episode_watch_repository.dart';
 import 'package:aether/core/storage/history_repository.dart';
 import 'package:aether/core/storage/settings_repository.dart';
 import 'package:aether/core/storage/storage_service.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 import 'package:aether/core/providers/device_info_provider.dart';
 import 'package:aether/core/services/local_proxy_service.dart';
 import 'package:aether/features/library/presentation/history_provider.dart';
@@ -433,6 +435,9 @@ Future<void> pumpPlayer(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        // Pinned, so the mode is never read from the settings box, which a
+        // harness does not stand up.
+        performanceModeProvider.overrideWith(AutoPerformanceMode.new),
         deviceProfileProvider.overrideWithValue(
           AsyncValue.data(profile ?? DeviceProfile(isTv: isTv)),
         ),

@@ -68,6 +68,7 @@ import 'vlc_player_controls.dart';
 import 'vlc_subtitle_style.dart';
 import 'vlc_engine_adapters.dart';
 import '../../../../shared/widgets/maturity_rating.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
 
 /// Playback on the VLC engine.
 ///
@@ -3986,7 +3987,7 @@ class _VlcPlayerScreenState extends ConsumerState<VlcPlayerScreen>
   /// window.
   int get _bufferMb => resolveNetworkBufferMb(
     ref.read(playerSettingsProvider).asData?.value.networkBufferMb,
-    ref.read(deviceProfileProvider).asData?.value.tier ?? DeviceTier.standard,
+    ref.read(effectiveDeviceTierProvider),
     chosenDurationMinutes:
         ref.read(playerSettingsProvider).asData?.value.bufferDurationMinutes,
   );

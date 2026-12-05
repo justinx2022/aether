@@ -15,6 +15,8 @@ import 'package:aether/features/details/presentation/downloaded_file_provider.da
 import 'package:aether/features/library/presentation/library_provider.dart';
 import 'package:aether/features/library/presentation/library_state.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 const String _kUrl = 'https://fake.test/title';
 const String _kBanner = 'https://fake.test/banner.jpg';
@@ -126,6 +128,7 @@ Future<void> _pumpDetails(
     overrides: [
       historyRepositoryProvider.overrideWithValue(_NoHistory()),
       downloadedFilesProvider.overrideWith(_FakeDownloadedFiles.new),
+      performanceModeProvider.overrideWith(AutoPerformanceMode.new),
       deviceProfileProvider.overrideWithValue(
         const AsyncValue.data(DeviceProfile()),
       ),

@@ -12,6 +12,8 @@ import 'package:aether/features/player/presentation/vlc/vlc_player_screen.dart';
 import 'package:aether/features/settings/presentation/player_settings_provider.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:vlc_player/vlc_player.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// Entering picture-in-picture must not restart the film.
 ///
@@ -173,6 +175,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          performanceModeProvider.overrideWith(AutoPerformanceMode.new),
           deviceProfileProvider.overrideWithValue(
             const AsyncValue.data(DeviceProfile(isTv: true)),
           ),

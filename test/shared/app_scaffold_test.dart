@@ -35,6 +35,8 @@ import 'package:aether/core/theme/world_provider.dart';
 import 'package:aether/features/settings/presentation/general_settings_provider.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:aether/shared/widgets/app_scaffold.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../support/auto_performance_mode.dart';
 
 /// A 1080p television: 960x540 dp at devicePixelRatio 2.
 const Size _tvPhysical = Size(1920, 1080);
@@ -150,6 +152,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          performanceModeProvider.overrideWith(AutoPerformanceMode.new),
           deviceProfileProvider.overrideWithValue(
             // Off a television this is a desktop window: at 960x540 dp a
             // tablet would be too short-sided to get the rail, and a desktop

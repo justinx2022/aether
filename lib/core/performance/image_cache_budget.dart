@@ -15,8 +15,8 @@ import '../providers/device_info_provider.dart';
 };
 
 /// Applies [imageCacheBudgetFor] to the app's image cache.
-void applyImageCacheBudget(DeviceProfile profile) {
-  final budget = imageCacheBudgetFor(profile.tier);
+void applyImageCacheBudget(DeviceTier tier) {
+  final budget = imageCacheBudgetFor(tier);
   final cache = PaintingBinding.instance.imageCache;
   cache.maximumSizeBytes = budget.bytes;
   cache.maximumSize = budget.count;

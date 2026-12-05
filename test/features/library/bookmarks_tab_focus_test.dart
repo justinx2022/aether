@@ -12,6 +12,8 @@ import 'package:aether/features/library/presentation/widgets/bookmarks_tab.dart'
 import 'package:aether/features/settings/presentation/general_settings_provider.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:aether/shared/widgets/cards_wrapper.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// The bookmarks list, without Hive underneath it.
 ///
@@ -123,6 +125,7 @@ Future<GoRouter> _pumpGrid(
     overrides: [
       libraryProvider.overrideWith(() => library),
       generalSettingsProvider.overrideWithValue(const GeneralSettings()),
+      performanceModeProvider.overrideWith(AutoPerformanceMode.new),
       deviceProfileProvider.overrideWithValue(AsyncValue.data(profile)),
     ],
   );

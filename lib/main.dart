@@ -57,6 +57,7 @@ import 'shared/widgets/no_scrollbar_behavior.dart';
 import 'features/settings/presentation/full_screen_mode_provider.dart';
 import 'core/performance/image_cache_budget.dart';
 import 'core/diagnostics/crash_report.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
 export 'shared/widgets/custom_title_bar.dart';
 export 'core/widgets/launch_error_app.dart';
 
@@ -506,7 +507,14 @@ class _MyAppState extends ConsumerState<MyApp> with WindowListener {
       final value = next.value;
       if (value != null) {
         TmdbConfig.setProfile(value);
-        applyImageCacheBudget(value);
+        applyImageCacheBudget(ref.read(effectiveDeviceTierProvider));
+      }
+    });
+    // The viewer's performance mode can pin the tier, so the image budget
+    // follows it as well as the detected device.
+    ref.listen<DeviceTier>(effectiveDeviceTierProvider, (prev, next) {
+      if (ref.read(deviceProfileProvider).asData != null) {
+        applyImageCacheBudget(next);
       }
     });
 

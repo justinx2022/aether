@@ -24,6 +24,8 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:aether/core/providers/device_info_provider.dart';
 import 'package:aether/core/storage/storage_service.dart';
 import 'package:aether/core/theme/theme_provider.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -63,6 +65,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         storageServiceProvider.overrideWithValue(storage),
+        performanceModeProvider.overrideWith(AutoPerformanceMode.new),
         deviceProfileProvider.overrideWith((ref) => profile),
       ],
     );
@@ -127,6 +130,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         storageServiceProvider.overrideWithValue(storage),
+        performanceModeProvider.overrideWith(AutoPerformanceMode.new),
         deviceProfileProvider.overrideWith((ref) => const DeviceProfile()),
       ],
     );

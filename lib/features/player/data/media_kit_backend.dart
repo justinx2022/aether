@@ -245,6 +245,28 @@ class MediaKitBackend implements PlaybackBackend {
     }
   }
 
+  /// Frames shown and frames the decoder could not finish in time, for the
+  /// rendition governor. Only the decoder's own drops count: the video output
+  /// also drops frames to hold display sync, and that is not a decoder that
+  /// cannot keep up.
+  Future<({bool available, int displayed, int lost})?> pictureCounters() async {
+    final n = native;
+    if (n == null) return null;
+    try {
+      final shown = int.tryParse(await n.getProperty('estimated-frame-number'));
+      final dropped = int.tryParse(
+        await n.getProperty('decoder-frame-drop-count'),
+      );
+      return (
+        available: shown != null,
+        displayed: shown ?? 0,
+        lost: dropped ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<void> setVideoTrack(String? id) async {
     if (id == null) {

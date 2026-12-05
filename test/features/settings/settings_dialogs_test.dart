@@ -16,6 +16,8 @@ import 'package:aether/features/player/presentation/player_platform_service.dart
 import 'package:aether/features/settings/presentation/player_settings_provider.dart';
 import 'package:aether/features/settings/presentation/widgets/settings_dialogs.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// Keeps [playerSettingsProvider] off the on-disk repository: these tests are
 /// about what the dialogs *offer*, not about what is stored.
@@ -80,6 +82,7 @@ Future<void> _pumpOpener(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        performanceModeProvider.overrideWith(AutoPerformanceMode.new),
         deviceProfileProvider.overrideWithValue(AsyncValue.data(profile)),
         playerSettingsProvider.overrideWith(
           settings ?? _StubPlayerSettings.new,

@@ -14,6 +14,8 @@ import 'package:aether/features/details/presentation/details_controller.dart';
 import 'package:aether/features/details/presentation/downloaded_file_provider.dart';
 import 'package:aether/features/details/presentation/widgets/details_layout_widgets.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// Every history getter goes through Hive-backed [StorageService]; the action
 /// row only asks for the resume position, so answer "never watched" and skip
@@ -113,6 +115,7 @@ Future<void> _pumpActionButtons(
     overrides: [
       historyRepositoryProvider.overrideWithValue(_NoHistory()),
       downloadedFilesProvider.overrideWith(_FakeDownloadedFiles.new),
+      performanceModeProvider.overrideWith(AutoPerformanceMode.new),
       deviceProfileProvider.overrideWithValue(
         const AsyncValue.data(DeviceProfile()),
       ),

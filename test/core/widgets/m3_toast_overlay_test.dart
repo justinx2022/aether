@@ -36,6 +36,8 @@ import 'package:aether/core/providers/device_info_provider.dart';
 import 'package:aether/core/router/app_router.dart';
 import 'package:aether/core/services/notification_service.dart';
 import 'package:aether/core/widgets/m3_toast_overlay.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// A phone held sideways, which is the only shape the player runs at on touch.
 const Size _phone = Size(844, 390);
@@ -105,6 +107,7 @@ void main() {
         overrides: [
           appRouterProvider.overrideWithValue(router),
           notificationServiceProvider.overrideWithValue(service),
+          performanceModeProvider.overrideWith(AutoPerformanceMode.new),
           deviceProfileProvider.overrideWithValue(AsyncValue.data(profile)),
         ],
         child: MaterialApp.router(

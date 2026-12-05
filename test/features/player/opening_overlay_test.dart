@@ -13,6 +13,8 @@ import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:vlc_player/vlc_player.dart';
 
 import 'vlc_screen_harness.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// The startup gap this file exists for.
 ///
@@ -102,6 +104,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
+              performanceModeProvider.overrideWith(AutoPerformanceMode.new),
               deviceProfileProvider.overrideWithValue(
                 const AsyncValue.data(DeviceProfile(isTv: false)),
               ),

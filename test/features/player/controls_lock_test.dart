@@ -40,6 +40,8 @@ import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:vlc_player/vlc_player.dart';
 
 import 'fake_vlc_engine.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// A phone held sideways, which is what the player actually runs at on touch.
 const Size _phone = Size(844, 390);
@@ -78,6 +80,7 @@ Future<void> _snapshot(
 Widget _host(Widget child, {required bool isTv, required bool isDesktopOS}) {
   return ProviderScope(
     overrides: [
+      performanceModeProvider.overrideWith(AutoPerformanceMode.new),
       deviceProfileProvider.overrideWithValue(
         AsyncValue.data(DeviceProfile(isTv: isTv, isDesktopOS: isDesktopOS)),
       ),

@@ -14,6 +14,8 @@ import 'player_settings_provider.dart';
 import 'widgets/settings_dialogs.dart';
 import 'widgets/settings_widgets.dart';
 import 'widgets/subtitle_appearance_settings.dart';
+import 'package:aether/core/performance/performance_mode.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
 
 /// Sub-screen for configuring all video playback, gestures, display, and quality preferences.
 class PlayerSettingsScreen extends ConsumerWidget {
@@ -25,19 +27,21 @@ class PlayerSettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final profile = ref.watch(deviceProfileProvider).asData?.value;
+    final tier = ref.watch(effectiveDeviceTierProvider);
+    final performanceMode = ref.watch(performanceModeProvider);
 
     final playerSettings =
         ref.watch(playerSettingsProvider).asData?.value ??
         const PlayerSettings();
 
     final durationMinutes = playerSettings.bufferDurationMinutes ??
-        defaultBufferDurationMinutes(profile?.tier ?? DeviceTier.standard);
+        defaultBufferDurationMinutes(tier);
 
     // The size in force: what the viewer chose, or what this device starts
     // with. Resolved here so the row and the dialog agree with the player.
     final bufferMb = resolveNetworkBufferMb(
       playerSettings.networkBufferMb,
-      profile?.tier ?? DeviceTier.standard,
+      tier,
       chosenDurationMinutes: playerSettings.bufferDurationMinutes,
     );
 
@@ -472,6 +476,38 @@ class PlayerSettingsScreen extends ConsumerWidget {
                       ref,
                       playerSettings.subtitleDefault,
                     ),
+                  ),
+                  SettingsTile(
+                    icon: Icons.speed_rounded,
+                    title: 'Performance mode',
+                    subtitle: !fixedModeAllowed(profile?.tier ?? DeviceTier.standard)
+                        ? 'Auto - fixed is not offered on low-memory devices'
+                        : performanceMode == PerformanceMode.fixed
+                        ? 'Fixed - always sized as a fast device'
+                        : 'Auto - sized to this device',
+                    trailing: Switch(
+                      value: performanceMode == PerformanceMode.fixed,
+                      onChanged:
+                          !fixedModeAllowed(profile?.tier ?? DeviceTier.standard)
+                          ? null
+                          : (fixed) => ref
+                                .read(performanceModeProvider.notifier)
+                                .set(
+                                  fixed
+                                      ? PerformanceMode.fixed
+                                      : PerformanceMode.auto,
+                                ),
+                    ),
+                    onTap:
+                        !fixedModeAllowed(profile?.tier ?? DeviceTier.standard)
+                        ? null
+                        : () => ref
+                              .read(performanceModeProvider.notifier)
+                              .set(
+                                performanceMode == PerformanceMode.fixed
+                                    ? PerformanceMode.auto
+                                    : PerformanceMode.fixed,
+                              ),
                   ),
                   if (_switchReachesDecoder(context))
                     SettingsTile(

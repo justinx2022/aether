@@ -15,6 +15,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aether/core/providers/device_info_provider.dart';
 import 'package:aether/shared/widgets/desktop_scroll_wrapper.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// `showButtons: true` is passed at every call below so the verdict under
 /// test is the TV check and not the host the suite happens to run on - the
@@ -30,6 +32,7 @@ Future<void> _pumpRail(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        performanceModeProvider.overrideWith(AutoPerformanceMode.new),
         deviceProfileProvider.overrideWithValue(
           AsyncValue<DeviceProfile>.data(profile),
         ),

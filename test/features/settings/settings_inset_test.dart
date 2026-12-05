@@ -32,6 +32,8 @@ import 'package:aether/features/settings/presentation/settings_screen.dart';
 import 'package:aether/features/settings/presentation/widgets/settings_widgets.dart';
 import 'package:aether/features/tracking/presentation/tracking_auth_provider.dart';
 import 'package:aether/l10n/generated/app_localizations.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// Enough of a repository to render a settings tree, and nothing that touches
 /// a box: [StorageService] here is never initialised.
@@ -118,6 +120,7 @@ void main() {
           playerSettingsProvider.overrideWithBuild(
             (_, _) => const PlayerSettings(),
           ),
+          performanceModeProvider.overrideWith(AutoPerformanceMode.new),
           deviceProfileProvider.overrideWith(
             (ref) => const DeviceProfile(isDesktopOS: true),
           ),

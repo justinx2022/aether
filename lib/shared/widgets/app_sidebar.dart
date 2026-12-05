@@ -26,6 +26,22 @@ final isDpadActiveProvider = NotifierProvider<DpadActiveNotifier, bool>(
 /// Number of destinations rendered by [AppSidebar].
 const int kSidebarDestinationCount = 5;
 
+/// The rail's focus nodes, one per destination. Owned by the provider so the
+/// content beside the rail can hand focus to the rail when a remote's Left
+/// finds nothing to its left (see [ShellNavFrame]).
+final sidebarFocusNodesProvider = Provider<List<FocusNode>>((ref) {
+  final nodes = List.generate(
+    kSidebarDestinationCount,
+    (i) => FocusNode(debugLabel: 'shell-rail-$i'),
+  );
+  ref.onDispose(() {
+    for (final node in nodes) {
+      node.dispose();
+    }
+  });
+  return nodes;
+});
+
 /// The large-screen navigation: a left rail, the way a streaming app on a
 /// television or a desktop window lays it out.
 ///
@@ -55,18 +71,12 @@ class AppSidebar extends ConsumerStatefulWidget {
 }
 
 class _AppSidebarState extends ConsumerState<AppSidebar> {
-  late final List<FocusNode> _nodes = List.generate(
-    kSidebarDestinationCount,
-    (i) => FocusNode(debugLabel: 'shell-rail-$i'),
-  );
+  late final List<FocusNode> _nodes = ref.read(sidebarFocusNodesProvider);
   bool _hasFocus = false;
   bool _hovered = false;
 
   @override
   void dispose() {
-    for (final node in _nodes) {
-      node.dispose();
-    }
     super.dispose();
   }
 
@@ -84,7 +94,7 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
     final duration = reduced ? Duration.zero : AppMotion.base;
 
     return FocusTraversalGroup(
-      policy: OrderedTraversalPolicy(),
+      policy: WidgetOrderTraversalPolicy(),
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
@@ -138,21 +148,23 @@ class _AppSidebarState extends ConsumerState<AppSidebar> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                      for (final (i, d) in destinations.indexed)
-                        FocusTraversalOrder(
-                          order: NumericFocusOrder(i.toDouble()),
-                          child: _RailItem(
-                            focusNode: _nodes[i],
-                            destination: d,
-                            isSelected: i == widget.currentIndex,
-                            showLabel: _expanded,
-                            onTap: () => widget.onItemTapped(i),
-                            onUp: i > 0 ? _nodes[i - 1].requestFocus : null,
-                            onDown: i < _nodes.length - 1
-                                ? _nodes[i + 1].requestFocus
-                                : null,
-                          ),
-                        ),
+                                for (final (i, d) in destinations.indexed)
+                                  FocusTraversalOrder(
+                                    order: NumericFocusOrder(i.toDouble()),
+                                    child: _RailItem(
+                                      focusNode: _nodes[i],
+                                      destination: d,
+                                      isSelected: i == widget.currentIndex,
+                                      showLabel: _expanded,
+                                      onTap: () => widget.onItemTapped(i),
+                                      onUp: i > 0
+                                          ? _nodes[i - 1].requestFocus
+                                          : null,
+                                      onDown: i < _nodes.length - 1
+                                          ? _nodes[i + 1].requestFocus
+                                          : null,
+                                    ),
+                                  ),
                               ],
                             ),
                           ),

@@ -20,6 +20,8 @@ import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:vlc_player/vlc_player.dart';
 
 import 'fake_vlc_engine.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// The chrome is composited over a platform view on macOS and iOS. Flutter
 /// backs every overlay layer over a platform view with an IOSurface sized to
@@ -45,6 +47,7 @@ const Size _phone = Size(844, 390);
 Widget _host(Widget child, {bool isTv = true}) {
   return ProviderScope(
     overrides: [
+      performanceModeProvider.overrideWith(AutoPerformanceMode.new),
       deviceProfileProvider.overrideWithValue(
         AsyncValue.data(DeviceProfile(isTv: isTv)),
       ),

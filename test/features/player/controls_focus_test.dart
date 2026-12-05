@@ -43,6 +43,8 @@ import 'package:aether/l10n/generated/app_localizations.dart';
 import 'package:vlc_player/vlc_player.dart';
 
 import 'fake_vlc_engine.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../../support/auto_performance_mode.dart';
 
 /// The invariant this file holds: while the player is on screen, primary focus
 /// is either a chrome control or the player's own key sink, never the route's
@@ -153,6 +155,7 @@ Widget _host(
 }) {
   return ProviderScope(
     overrides: [
+      performanceModeProvider.overrideWith(AutoPerformanceMode.new),
       deviceProfileProvider.overrideWithValue(
         AsyncValue.data(
           DeviceProfile(isTv: isTv, isDesktopOS: desktopProfile),

@@ -19,6 +19,8 @@ import 'package:aether/shared/widgets/app_scaffold.dart';
 import 'package:aether/shared/widgets/app_sidebar.dart';
 import 'package:aether/shared/widgets/custom_bottom_nav.dart';
 import 'package:aether/shared/widgets/shell_nav_frame.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
+import '../support/auto_performance_mode.dart';
 
 const _branches = ['/home', '/search', '/explore', '/library', '/settings'];
 
@@ -60,6 +62,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          performanceModeProvider.overrideWith(AutoPerformanceMode.new),
           deviceProfileProvider.overrideWithValue(AsyncValue.data(device)),
           generalSettingsProvider.overrideWithValue(const GeneralSettings()),
         ],

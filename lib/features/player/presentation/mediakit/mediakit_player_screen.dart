@@ -81,6 +81,7 @@ import '../../data/media_kit_backend.dart';
 import '../../data/vlc_backend.dart';
 import '../../domain/backend_watcher.dart';
 import '../../domain/playback_backend.dart';
+import '../../domain/rendition_track.dart';
 import '../../domain/playback_recovery.dart'
     show
         RenditionGovernor,
@@ -90,6 +91,8 @@ import '../../domain/playback_recovery.dart'
         videoHealthFor;
 import 'mpv_tuning.dart';
 import '../../../../shared/widgets/maturity_rating.dart';
+import 'package:aether/core/performance/performance_mode.dart';
+import 'package:aether/core/performance/performance_mode_provider.dart';
 
 /// High-Performance Desktop Player Engine powered by `media_kit` (libmpv).
 ///
@@ -538,6 +541,16 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
 
   final FocusNode _focusNode = FocusNode();
 
+  /// The play/pause control. A remote's arrows start from here when the
+  /// screen itself holds focus: the screen node has no controls in its
+  /// direction, so focusInDirection from it never reaches the bar.
+  final FocusNode _playFocusNode = FocusNode(debugLabel: 'tv-play');
+
+  /// The top bar's right-most episode button. Up from the bottom bar lands
+  /// here when nothing sits directly above the control, which is most of the
+  /// bottom bar: the top-right button is far right of the bottom-left ones.
+  final FocusNode _topFocusNode = FocusNode(debugLabel: 'tv-top');
+
   ProviderContainer? _container;
 
   @override
@@ -702,7 +715,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   ({int megabytes, int seconds}) _bufferPlan() {
     final settings = _read(playerSettingsProvider).asData?.value ?? _settings;
     final tier =
-        _read(deviceProfileProvider).asData?.value.tier ?? DeviceTier.standard;
+        _read(effectiveDeviceTierProvider);
     return (
       megabytes: resolveNetworkBufferMb(
         settings?.networkBufferMb,
@@ -716,7 +729,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
   Future<void> _applyMpvOptimizations(Player player) {
     final plan = _bufferPlan();
     SegmentPrefetchManager.instance.configureFor(
-      _read(deviceProfileProvider).asData?.value.tier ?? DeviceTier.standard,
+      _read(effectiveDeviceTierProvider),
     );
     return applyMpvTuning(
       player,
@@ -2285,6 +2298,11 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
         currentMaxHeight: () => rendition.cap,
       );
     }
+    // Auto steps the rendition down when the decoder cannot keep up; Fixed
+    // never does. The governor is kept across reopens and reset per title.
+    if (_read(performanceModeProvider) == PerformanceMode.auto) {
+      _rendition ??= RenditionGovernor(deviceCap: _deviceRenditionCap());
+    }
     final player = Player(
       configuration: PlayerConfiguration(
         title: 'Aether',
@@ -2337,21 +2355,31 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     _decoderHealthTimer?.cancel();
     _decoderHealthTimer = null;
     _decoderBaseline = null;
+    // Fixed is a pin: nothing steps the rendition down under it.
+    if (_read(performanceModeProvider) == PerformanceMode.fixed) return;
     final b = _backend;
-    if (b is! VlcBackend) return;
+    final read = switch (b) {
+      VlcBackend() => b.pictureCounters,
+      MediaKitBackend() => b.pictureCounters,
+      _ => null,
+    };
+    if (read == null) return;
     _decoderHealthTimer = Timer.periodic(
       const Duration(seconds: 4),
-      (_) => unawaited(_sampleDecoderHealth(b)),
+      (_) => unawaited(_sampleDecoderHealth(b, read)),
     );
   }
 
-  Future<void> _sampleDecoderHealth(VlcBackend b) async {
+  Future<void> _sampleDecoderHealth(
+    PlaybackBackend b,
+    Future<({bool available, int displayed, int lost})?> Function() read,
+  ) async {
     if (_disposed || !identical(_backend, b)) return;
     if (!_startupClock.isMoving || _isBuffering || !_state.isPlaying) {
       _decoderBaseline = null;
       return;
     }
-    final counters = await b.pictureCounters();
+    final counters = await read();
     if (_disposed || !identical(_backend, b) || counters == null) return;
     final now = DateTime.now();
     final base = _decoderBaseline;
@@ -2377,11 +2405,47 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       at: now,
     );
     if (ceiling == null) return;
+    if (b is MediaKitBackend) {
+      // libmpv switches rendition in place, so the stream is not reopened.
+      _trace?.warn(
+        'rendition',
+        'decoder behind (${health.name}); ceiling ${ceiling}p, switching',
+      );
+      _applyMediaKitCeiling(ceiling);
+      return;
+    }
     _trace?.warn(
       'rendition',
       'decoder behind (${health.name}); ceiling ${ceiling}p, reopening',
     );
     unawaited(_openCandidate(_attemptIndex, startAt: _position));
+  }
+
+  /// Moves libmpv to the tallest rendition under [cap]. A viewer's own quality
+  /// choice always wins over the governor.
+  void _applyMediaKitCeiling(int cap) {
+    final manual = _manualQualitySelection;
+    if (manual != null && manual != 'Auto') return;
+    final id = renditionTrackFor(_videoTracks.value, cap);
+    if (id == null) return;
+    unawaited(_backend.setVideoTrack(id));
+  }
+
+  /// The highest rendition this device starts at, from its tier, the panel and
+  /// whether hardware decoding is on.
+  int _deviceRenditionCap() {
+    final settings =
+        _read(playerSettingsProvider).asData?.value ??
+        _settings ??
+        const PlayerSettings();
+    return adaptiveMaxHeightFor(
+      tier: _read(effectiveDeviceTierProvider),
+      panelHeightPx: _panelHeightPx(),
+      hardwareDecode: hardwareDecodeAvailable(
+        platform: defaultTargetPlatform,
+        preference: settings.hardwareDecoding,
+      ),
+    );
   }
 
   void _failoverNext() {
@@ -2538,6 +2602,27 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     // controls. Only keep the controls from fading while the viewer is busy.
     if (!node.hasPrimaryFocus) {
       _startControlsTimer();
+      // Up from a bottom control: if nothing is directly above it, go to the
+      // top bar instead of stopping dead.
+      if (direction == TraversalDirection.up) {
+        // Below the middle of the screen is the bottom bar: Up always goes to
+        // the top bar's right-most button. Directional movement from there
+        // would pick the nearest thing above, which is the back button.
+        final focusBox =
+            FocusManager.instance.primaryFocus?.context?.findRenderObject();
+        final inBottomHalf = focusBox is RenderBox &&
+            focusBox.attached &&
+            focusBox.localToGlobal(Offset.zero).dy >
+                MediaQuery.sizeOf(context).height / 2;
+        if (inBottomHalf && _topFocusNode.context != null) {
+          _topFocusNode.requestFocus();
+        } else {
+          FocusManager.instance.primaryFocus?.focusInDirection(
+            TraversalDirection.up,
+          );
+        }
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
 
@@ -2567,7 +2652,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
       _togglePlayPause();
       return KeyEventResult.handled;
     }
-    if (!_focusNode.focusInDirection(direction!)) _focusNode.nextFocus();
+    // Hand focus to the transport; the next arrow moves from there.
+    _playFocusNode.requestFocus();
     return KeyEventResult.handled;
   }
 
@@ -3557,6 +3643,8 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
     } catch (_) {}
     try {
       _focusNode.dispose();
+    _playFocusNode.dispose();
+    _topFocusNode.dispose();
     } catch (_) {}
     if (_startedTorrent) {
       unawaited(_read(torrentServiceProvider).stop());
@@ -4174,6 +4262,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                             ? '${l10n?.previous ?? 'Prev'} E${prev.episode}'
                             : (l10n?.previous ?? 'Prev'),
                         isTv: _isTv,
+                        focusNode: next == null ? _topFocusNode : null,
                         onTap: () {
                           _onUserActivity();
                           rollForwardHistory(read: _read, item: _item, next: prev);
@@ -4190,6 +4279,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
                             ? '${l10n?.next ?? 'Next'} E${next.episode}'
                             : (l10n?.next ?? 'Next'),
                         isTv: _isTv,
+                        focusNode: _topFocusNode,
                         onTap: () {
                           _onUserActivity();
                           unawaited(_advance());
@@ -4264,6 +4354,7 @@ class _MediaKitPlayerScreenState extends ConsumerState<MediaKitPlayerScreen>
             isTv: _isTv,
             iconSize: _isTv ? 34 : 30,
             autofocus: _isTv,
+            focusNode: _playFocusNode,
             onPressed: _togglePlayPause,
           ),
 

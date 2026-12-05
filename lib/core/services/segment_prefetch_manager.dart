@@ -76,6 +76,10 @@ class SegmentPrefetchManager {
         _maxCachedBytes = 192 * 1024 * 1024;
     }
   }
+  /// The window in force, for tests that check the tier is applied.
+  @visibleForTesting
+  int get debugPrefetchAheadCount => _prefetchAheadCount;
+
   int _cachedBytes = 0;
   static const int _maxSessions = 4;
 
